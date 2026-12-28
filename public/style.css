@@ -188,7 +188,10 @@ aside{position:static;height:380px}
 .tools,.network{gap:7px}
 .network,.guide,.circle{font-size:13px;min-height:37px;padding:0 10px}
 .network b{font-size:17px}
-.circle{width:37px;padding:0}
+.circle,.game .guide,.lobby .guide{flex:none;width:37px;height:37px;padding:0}
+.tools svg{width:18px;height:18px}
+/* Keep the rules label accessible without adding a second flex item and gap. */
+.game .guide span,.lobby .guide span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .room{display:flex;flex-direction:column;margin:1vh auto}
 .invite{padding:0 0 18px;border-right:none;border-bottom:1px solid #b999654d}
 #qr{width:128px;height:128px;margin:5px auto}
@@ -200,8 +203,6 @@ h2{font-size:21px}
 .avatar,.seat .art{width:28px;font-size:19px}
 .seat small{font-size:11px}
 .seating p{font-size:12px}
-.game #bar .guide{font-size:0;padding:0;width:37px}
-.game #bar .guide svg{width:18px;height:18px}
 .board{padding:0 8px 14px}
 .table,aside{padding:13px}
 .players{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
@@ -280,4 +281,8 @@ h2{font-size:21px}
 .routeSelect+.meta{margin-top:15px}
 .invite #qr{width:158px;height:158px}
 }
-@media(max-width:360px){.webLogin{padding:19px 17px 12px}.webActions .plain{font-size:13px}.network{gap:4px}}
+@media(max-width:374px){
+.network{gap:4px;font-size:12px;letter-spacing:0;padding:0 6px}
+.network b{font-size:14px}
+}
+@media(max-width:360px){.webLogin{padding:19px 17px 12px}.webActions .plain{font-size:13px}}

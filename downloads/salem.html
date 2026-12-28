@@ -197,7 +197,10 @@ aside{position:static;height:380px}
 .tools,.network{gap:7px}
 .network,.guide,.circle{font-size:13px;min-height:37px;padding:0 10px}
 .network b{font-size:17px}
-.circle{width:37px;padding:0}
+.circle,.game .guide,.lobby .guide{flex:none;width:37px;height:37px;padding:0}
+.tools svg{width:18px;height:18px}
+/* Keep the rules label accessible without adding a second flex item and gap. */
+.game .guide span,.lobby .guide span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .room{display:flex;flex-direction:column;margin:1vh auto}
 .invite{padding:0 0 18px;border-right:none;border-bottom:1px solid #b999654d}
 #qr{width:128px;height:128px;margin:5px auto}
@@ -209,8 +212,6 @@ h2{font-size:21px}
 .avatar,.seat .art{width:28px;font-size:19px}
 .seat small{font-size:11px}
 .seating p{font-size:12px}
-.game #bar .guide{font-size:0;padding:0;width:37px}
-.game #bar .guide svg{width:18px;height:18px}
 .board{padding:0 8px 14px}
 .table,aside{padding:13px}
 .players{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
@@ -289,7 +290,11 @@ h2{font-size:21px}
 .routeSelect+.meta{margin-top:15px}
 .invite #qr{width:158px;height:158px}
 }
-@media(max-width:360px){.webLogin{padding:19px 17px 12px}.webActions .plain{font-size:13px}.network{gap:4px}}
+@media(max-width:374px){
+.network{gap:4px;font-size:12px;letter-spacing:0;padding:0 6px}
+.network b{font-size:14px}
+}
+@media(max-width:360px){.webLogin{padding:19px 17px 12px}.webActions .plain{font-size:13px}}
 </style></head>
 <body>
 <div id="land"></div><div id="lights" aria-hidden="true"></div>
@@ -2816,7 +2821,7 @@ function bar() {
   const online=status&&!['连接中','等待房主'].includes(status);
   const label=web?status:connected?(st?'':'局域网已连接'):'连接中';
   $('#bar').innerHTML=`<div class="network">${st?'<b>女巫镇</b> <span>·</span> '+st.code:icon(web?.onlyLocal?'cards':'wifi')}<i class="dot ${(web?online:connected)?'':'off'}"></i>${st&&online&&!web?.solo?'':label}</div>
-  <div class="tools">${btn('rules',icon('book')+' 游戏规则','guide') }${btn('sound',icon(sound?'sound':'mute')+'<span class="sr">音效</span>','circle')}${st?btn('exit',icon('enter')+'<span class="sr">离开</span>','circle'):btn('full',icon('full')+'<span class="sr">全屏</span>','circle')}</div>`;
+  <div class="tools">${btn('rules',icon('book')+'<span>游戏规则</span>','guide')}${btn('sound',icon(sound?'sound':'mute')+'<span class="sr">音效</span>','circle')}${st?btn('exit',icon('enter')+'<span class="sr">离开</span>','circle'):btn('full',icon('full')+'<span class="sr">全屏</span>','circle')}</div>`;
 }
 function clearRoom() {
   session=st=null;if(!web)sessionStorage.removeItem('seat');
@@ -2878,7 +2883,7 @@ function webOptions(){
 }
 function downloads(){
   openModal('下载本地版',`<p>有网时，大家用 Safari 打开当前网页即可联机。没有互联网时，选一种本地玩法。</p>
-    <a href="downloads/salem.zip?v=1.5.0" download class="download">${icon('download')} iPhone 局域网版</a>
+    <a href="downloads/salem.zip?v=1.5.1" download class="download">${icon('download')} iPhone 局域网版</a>
     <p class="small">仅房主需要安装 <a href="https://apps.apple.com/cn/app/a-shell-mini/id1543537943" target="_blank" rel="noopener noreferrer">a-Shell mini</a>。在「文件」中解压，移动 salem.py 到「我的 iPhone → a-Shell mini」。打开应用，粘贴运行下面这行命令。</p>
     <code class="launch">python3 ~/Documents/salem.py</code>
     <p class="small">允许访问本地网络，保持开房页面在前台，其他人连同一 Wi-Fi 后扫码加入。若开房手机同时开个人热点，让朋友先连上热点，再在房间点「本机开热点」。</p>

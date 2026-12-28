@@ -1,5 +1,6 @@
 """Rebuild the static Pages files and all three downloads. No external packages."""
 import base64
+import json
 import sys
 import subprocess
 import tempfile
@@ -32,9 +33,10 @@ before=source.split('<link rel="stylesheet"')[0]
 before+='<meta name="apple-mobile-web-app-capable" content="yes">\n'
 before+='<meta name="description" content="女巫镇 · 2–12 人手机推理桌游。四位房间号、扫码入座，支持基础版、角色版与离线试玩。">\n'
 after='</head>'+source.split('</head>')[1]
-tags='<link rel="stylesheet" href="public/style.css">\n<link rel="icon" href="public/moon.svg">\n'
+version=json.loads(read(root/'package.json'))['version']
+tags=f'<link rel="stylesheet" href="public/style.css?v={version}">\n<link rel="icon" href="public/moon.svg">\n'
 for path in ['public/data.js','web/mqtt.min.js','web/crypto.js','web/engine.js','web/online.js','public/app.js','web/install.js']:
-    tags+='<script defer src="'+path+'?v=1.5.0"></script>\n'
+    tags+=f'<script defer src="{path}?v={version}"></script>\n'
 write(root/'index.html',before+tags+after)
 
 css=read(public/'style.css')
