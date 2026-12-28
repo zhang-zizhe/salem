@@ -1,38 +1,65 @@
-# 女巫镇 · Salem 1692
+# Salem 1692
 
-[打开网页版](https://zizhe.io/salem/)　·　[游戏规则](RULES.md)　·　[下载 iPhone 开房包](https://zizhe.io/salem/downloads/salem.zip)　·　[下载电脑开房包](https://zizhe.io/salem/downloads/salem-lan.zip)　·　[下载单机版](https://zizhe.io/salem/downloads/salem-offline.zip)　·　[直接打开单机网页](https://zizhe.io/salem/downloads/salem.html)
+**English** · [简体中文](README.zh-CN.md)
 
-2–12 人中文聚会桌游。每个人用自己的手机查看身份和手牌，面对面讨论，由游戏自动处理出牌、审判、传染、夜袭和胜负。
+**[2–12 players · 20–40 min · Play in your browser](https://zizhe.io/salem/)** · [Report an issue](https://github.com/zhang-zizhe/salem/issues/new)
 
-## 选一种玩法
+An accusation can turn a neighbor into an enemy. Read the table, put a suspect on trial, and decide who gets the Black Cat. Play Basic without role abilities, or use public roles. Two or three seats trigger Ghost mode. Larger groups can combine four optional rules.
 
-| 场景 | 怎么开始 |
+Use one phone per person. The app follows the device language, using Chinese for Chinese locales and English elsewhere. Switch with the top button. Restore automatic selection in the footer.
+
+## Pick a table
+
+| Mode | How to start |
 | --- | --- |
-| 手机都能上网 | 用 Safari 打开网页版，房主点「创建房间」，其他人扫码、点邀请链接或在同一线路输入四位房号。无需注册和安装。 |
-| 只有 Wi-Fi，所有人用 iPhone | 房主下载 iPhone 开房包，按 [iPhone 说明](IPHONE.md) 用 a-Shell mini 运行。其他人扫码加入。 |
-| 车上只有 iPhone | 房主提前下载 [iPhone 开房包](IPHONE.md)，用同一台手机开个人热点和房间。朋友连上热点后，房主点「本机开热点」生成二维码。需要热点允许设备访问房主。 |
-| 只有 Wi-Fi，有电脑 | 下载电脑开房包，按 [电脑说明](LAN.md) 运行，手机扫电脑上的二维码。 |
-| 一个人先试试 | 网页点「本机试玩」自动加入三名电脑玩家，人数可以调整。也可以下载单机 ZIP，解压后直接打开 salem.html。 |
+| [Online](https://zizhe.io/salem/) | Choose **Create room**. Friends scan the QR code, open the invite, or use **Join room** and the same server and four-digit code. Each phone needs internet. |
+| [iPhone LAN](https://zizhe.io/salem/downloads/salem.zip?v=2.0.0) | Only the host needs a-Shell mini. Use one Wi-Fi network or the host’s Personal Hotspot. Guests use Safari. |
+| [Desktop LAN](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.0.0) | Unzip and start the included server. Join from phones on the same network. |
+| [Offline practice](https://zizhe.io/salem/downloads/salem-offline.zip?v=2.0.0) | Open the ZIP’s `salem.html` on a computer or use **Practice** online. No internet needed for the downloaded practice game. |
 
-**房主开局前可以选择基础版或角色版。** 基础版保留女巫、警长、村民身份，跳过公开角色和技能。角色版有 15 个公开角色。2–3 席自动补幽灵，4–12 席为标准局。进阶规则在标准局单独开关。
+## LAN without internet
 
-## 网页联机须知
+**All iPhones.** Before leaving, install [a-Shell mini](https://apps.apple.com/app/id1543537943), open it once, and extract the [iPhone ZIP](https://zizhe.io/salem/downloads/salem.zip?v=2.0.0) in Files. Move `salem.py` to **On My iPhone → a-Shell mini**. Enable Personal Hotspot or join a shared Wi-Fi. Once guests connect, run this in a-Shell mini and allow Local Network access.
 
-- 网页使用 GitHub Pages 托管。房主浏览器负责运行牌局。保持房主页面在前台，避免锁屏。网页同一标签页普通刷新可以恢复，关闭标签页、清除网站数据或退出房间会丢失进度。下载的局域网版本使用另一套独立的房间。
-- 网络不好时，所有人回到首页选择相同线路再开房。可选 EMQX、HiveMQ 和 Mosquitto 公共测试服务，可用性取决于当地网络和服务状态。房主手机离线期间，其他人需要等待房主重连。
-- Web Crypto 使用 ECDH 和 AES-GCM 保护手牌、身份与动作。房号、连接时间、消息大小等信息可见。四位房号仅用于找房，推荐扫描房主二维码或使用包含房主公钥的邀请链接。开局前核实座位。不要在聊天里发送敏感信息。
-- 网页在支持的浏览器上会缓存游戏资源，第一次打开需要网络。缓存完整后可在没网时进入本机试玩。多人离线联机请提前下载局域网包。
-- iPhone 上建议在 Safari 中玩。把网页添加到主屏幕后也可从图标启动。单机 HTML 适合用电脑浏览器打开，部分手机的文件预览不会执行游戏脚本。
+```sh
+python3 ~/Documents/salem.py
+```
 
-## 开发与发布
+Tap **Create room**. When hosting the hotspot too, tap **My hotspot**. Guests scan the QR. If needed, check **Settings → Wi-Fi → ⓘ → Router** on a guest phone and use **Enter IP** on the host. On a normal Wi-Fi network, enter the host’s Wi-Fi IP instead. Keep the host screen awake and in the foreground. Do not refresh it. Some hotspots isolate clients. Test before travelling. [iPhone details](IPHONE.md)
 
-- 在仓库根目录执行 `python3 -m http.server 8000 --bind 127.0.0.1`，访问 `http://localhost:8000/` 调试静态网页版。公开部署使用 HTTPS，GitHub Pages 发布源选 `main` 分支根目录。
-- 电脑局域网服务使用 Node.js 18 或更新版本，执行 `node server.js`。不需要安装 npm 依赖。
-- 规则在 `game.js`，房间在 `rooms.js`，界面在 `public/`。网页版通过 `web/online.js` 连接 MQTT，房主的本地操作记录用于恢复未完成的回合。局域网版独立运行。
-- 修改后用 Python 3 执行 `python3 build.py`，生成静态入口、浏览器规则引擎和三种下载包。更新 `sw.js` 缓存版本后一起提交。用 `node --test` 执行测试，需要 Python 3 和本机端口监听权限。
+**Desktop host.** Install Node.js 18+ in advance. Unzip the [desktop ZIP](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.0.0), open `start.bat` on Windows or `start.command` on macOS, or run `node server.js`. Open `http://localhost:1692/` on the host and create a room. Guests scan the code or open the printed LAN URL. Allow the local firewall prompt on a trusted private network. [LAN details](LAN.md)
 
-## 来源与许可
+## Privacy and play
 
-非官方桌游辅助工具，按 Salem 1692 第 5 次印刷规则实现，规则与补充约定详见 [RULES.md](RULES.md)。游戏名称与相关权利归各自权利人所有。
+- For rules, open **Rules** in the app. [Chinese rules](RULES.md)
+- The online host holds the full game state. Public MQTT servers relay encrypted messages and can see metadata such as room codes. Prefer full invites to manually entered codes and play with people you trust.
+- Keep the host tab open. LAN uses plain HTTP on the local network. Do not forward its port to the internet. Online and LAN rooms are separate.
 
-联机方式参考 [Avalon](https://github.com/zhang-zizhe/avalon/tree/claude/avalon-web-game-1f2scx)，Web Crypto 辅助函数与随附 MQTT.js 来自该项目。MQTT.js 使用 [MIT 许可](web/MQTT-LICENSE.txt)。二维码库由 Kazuhiko Arase 编写，见 [二维码许可](vendor/QRCode/LICENSE)。中文标题字体为 Noto Serif CJK SC 子集，见 [OFL](vendor/OFL.txt)。
+## Repository
+
+```text
+game.js         Rules and private player views
+rooms.js        Room lifecycle, seats, bots and QR invites
+public/         Interface, artwork, game data and translations
+web/            Encrypted online transport, referee and cache templates
+server.js       Desktop LAN server
+iphone/         a-Shell mini launcher and local relay
+vendor/         QR code and font licenses
+test/           Rules, networking and packaging tests
+build.py        Build all editions with Python
+downloads/      iPhone, desktop and single-player bundles
+```
+
+With Python 3.9+ and Node.js 18+ installed, no npm packages are required.
+
+```sh
+python3 build.py
+node --test
+node server.js
+```
+
+Serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` for a Pages preview. Publish the root over HTTPS. Change the version in `package.json`, rebuild and commit the generated files together. Do not edit `index.html`, `web/engine.js` or `sw.js` directly.
+
+## Personal use
+
+Unofficial, independent adaptation of the game by Travis Hancock. For personal entertainment only. No commercial use. Please support the official release. [Disclaimer and licenses](NOTICE.md)

@@ -104,7 +104,7 @@ test('Pages: four encrypted browser sessions, both join methods, refresh, close 
 
 test('Offline HTML is self-contained, bots and reset work without an MQTT connection',async t=>{
   const html=read('downloads/salem.html');
-  assert.ok(read('public/app.js').includes('download href="downloads/salem-offline.zip"'));
+  assert.ok(read('public/table.js').includes("link('-offline.zip'"));
   assert.ok(read('downloads/salem-offline.zip').startsWith('PK'));
   assert.ok(!/<script [^>]*src=|url\(art\//.test(html));
   const {browser,clients}=network(t);

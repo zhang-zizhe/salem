@@ -31,7 +31,214 @@ window.createSalemTable = function(saved) {
     modules[name](load,module);
     return cache[name]=module.exports;
   }
-  modules["./QRRSBlock"] = function(require,module){
+  modules["./QR8bitByte"] = function(require,module){
+var QRMode = require('./QRMode');
+
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
+}
+
+QR8bitByte.prototype = {
+
+	getLength : function() {
+		return this.data.length;
+	},
+
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			// not JIS ...
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+
+module.exports = QR8bitByte;
+};
+modules["./QRBitBuffer"] = function(require,module){
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+
+QRBitBuffer.prototype = {
+
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+
+	getLengthInBits : function() {
+		return this.length;
+	},
+
+	putBit : function(bit) {
+
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+
+		this.length++;
+	}
+};
+
+module.exports = QRBitBuffer;
+};
+modules["./QRErrorCorrectLevel"] = function(require,module){
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+
+};
+modules["./QRMaskPattern"] = function(require,module){
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+};
+modules["./QRMath"] = function(require,module){
+var QRMath = {
+
+	glog : function(n) {
+
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+
+		return QRMath.LOG_TABLE[n];
+	},
+
+	gexp : function(n) {
+
+		while (n < 0) {
+			n += 255;
+		}
+
+		while (n >= 256) {
+			n -= 255;
+		}
+
+		return QRMath.EXP_TABLE[n];
+	},
+
+	EXP_TABLE : new Array(256),
+
+	LOG_TABLE : new Array(256)
+
+};
+
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+
+module.exports = QRMath;
+};
+modules["./QRMode"] = function(require,module){
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+};
+modules["./QRPolynomial"] = function(require,module){
+var QRMath = require('./QRMath');
+
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+
+	var offset = 0;
+
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+
+QRPolynomial.prototype = {
+
+	get : function(index) {
+		return this.num[index];
+	},
+
+	getLength : function() {
+		return this.num.length;
+	},
+
+	multiply : function(e) {
+
+		var num = new Array(this.getLength() + e.getLength() - 1);
+
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+
+		return new QRPolynomial(num, 0);
+	},
+
+	mod : function(e) {
+
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+
+		var num = new Array(this.getLength() );
+
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+
+		// recursive call
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+
+module.exports = QRPolynomial;
+};
+modules["./QRRSBlock"] = function(require,module){
 var QRErrorCorrectLevel = require('./QRErrorCorrectLevel');
 
 function QRRSBlock(totalCount, dataCount) {
@@ -51,7 +258,7 @@ QRRSBlock.RS_BLOCK_TABLE = [
 	[1, 26, 16],
 	[1, 26, 13],
 	[1, 26, 9],
-	
+
 	// 2
 	[1, 44, 34],
 	[1, 44, 28],
@@ -64,43 +271,43 @@ QRRSBlock.RS_BLOCK_TABLE = [
 	[2, 35, 17],
 	[2, 35, 13],
 
-	// 4		
+	// 4
 	[1, 100, 80],
 	[2, 50, 32],
 	[2, 50, 24],
 	[4, 25, 9],
-	
+
 	// 5
 	[1, 134, 108],
 	[2, 67, 43],
 	[2, 33, 15, 2, 34, 16],
 	[2, 33, 11, 2, 34, 12],
-	
+
 	// 6
 	[2, 86, 68],
 	[4, 43, 27],
 	[4, 43, 19],
 	[4, 43, 15],
-	
-	// 7		
+
+	// 7
 	[2, 98, 78],
 	[4, 49, 31],
 	[2, 32, 14, 4, 33, 15],
 	[4, 39, 13, 1, 40, 14],
-	
+
 	// 8
 	[2, 121, 97],
 	[2, 60, 38, 2, 61, 39],
 	[4, 40, 18, 2, 41, 19],
 	[4, 40, 14, 2, 41, 15],
-	
+
 	// 9
 	[2, 146, 116],
 	[3, 58, 36, 2, 59, 37],
 	[4, 36, 16, 4, 37, 17],
 	[4, 36, 12, 4, 37, 13],
-	
-	// 10		
+
+	// 10
 	[2, 86, 68, 2, 87, 69],
 	[4, 69, 43, 1, 70, 44],
 	[6, 43, 19, 2, 44, 20],
@@ -288,17 +495,17 @@ QRRSBlock.RS_BLOCK_TABLE = [
 ];
 
 QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
-	
+
 	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
-	
+
 	if (rsBlock === undefined) {
 		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
 	}
 
 	var length = rsBlock.length / 3;
-	
+
 	var list = [];
-	
+
 	for (var i = 0; i < length; i++) {
 
 		var count = rsBlock[i * 3 + 0];
@@ -306,10 +513,10 @@ QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
 		var dataCount  = rsBlock[i * 3 + 2];
 
 		for (var j = 0; j < count; j++) {
-			list.push(new QRRSBlock(totalCount, dataCount) );	
+			list.push(new QRRSBlock(totalCount, dataCount) );
 		}
 	}
-	
+
 	return list;
 };
 
@@ -330,221 +537,6 @@ QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
 };
 
 module.exports = QRRSBlock;
-
-};
-modules["./QR8bitByte"] = function(require,module){
-var QRMode = require('./QRMode');
-
-function QR8bitByte(data) {
-	this.mode = QRMode.MODE_8BIT_BYTE;
-	this.data = data;
-}
-
-QR8bitByte.prototype = {
-
-	getLength : function() {
-		return this.data.length;
-	},
-	
-	write : function(buffer) {
-		for (var i = 0; i < this.data.length; i++) {
-			// not JIS ...
-			buffer.put(this.data.charCodeAt(i), 8);
-		}
-	}
-};
-
-module.exports = QR8bitByte;
-
-};
-modules["./QRMath"] = function(require,module){
-var QRMath = {
-
-	glog : function(n) {
-	
-		if (n < 1) {
-			throw new Error("glog(" + n + ")");
-		}
-		
-		return QRMath.LOG_TABLE[n];
-	},
-	
-	gexp : function(n) {
-	
-		while (n < 0) {
-			n += 255;
-		}
-	
-		while (n >= 256) {
-			n -= 255;
-		}
-	
-		return QRMath.EXP_TABLE[n];
-	},
-	
-	EXP_TABLE : new Array(256),
-	
-	LOG_TABLE : new Array(256)
-
-};
-	
-for (var i = 0; i < 8; i++) {
-	QRMath.EXP_TABLE[i] = 1 << i;
-}
-for (var i = 8; i < 256; i++) {
-	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
-		^ QRMath.EXP_TABLE[i - 5]
-		^ QRMath.EXP_TABLE[i - 6]
-		^ QRMath.EXP_TABLE[i - 8];
-}
-for (var i = 0; i < 255; i++) {
-	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
-}
-
-module.exports = QRMath;
-
-};
-modules["./QRErrorCorrectLevel"] = function(require,module){
-module.exports = {
-	L : 1,
-	M : 0,
-	Q : 3,
-	H : 2
-};
-
-
-};
-modules["./QRBitBuffer"] = function(require,module){
-function QRBitBuffer() {
-	this.buffer = [];
-	this.length = 0;
-}
-
-QRBitBuffer.prototype = {
-
-	get : function(index) {
-		var bufIndex = Math.floor(index / 8);
-		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
-	},
-	
-	put : function(num, length) {
-		for (var i = 0; i < length; i++) {
-			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
-		}
-	},
-	
-	getLengthInBits : function() {
-		return this.length;
-	},
-	
-	putBit : function(bit) {
-	
-		var bufIndex = Math.floor(this.length / 8);
-		if (this.buffer.length <= bufIndex) {
-			this.buffer.push(0);
-		}
-	
-		if (bit) {
-			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
-		}
-	
-		this.length++;
-	}
-};
-
-module.exports = QRBitBuffer;
-
-};
-modules["./QRPolynomial"] = function(require,module){
-var QRMath = require('./QRMath');
-
-function QRPolynomial(num, shift) {
-	if (num.length === undefined) {
-		throw new Error(num.length + "/" + shift);
-	}
-
-	var offset = 0;
-
-	while (offset < num.length && num[offset] === 0) {
-		offset++;
-	}
-
-	this.num = new Array(num.length - offset + shift);
-	for (var i = 0; i < num.length - offset; i++) {
-		this.num[i] = num[i + offset];
-	}
-}
-
-QRPolynomial.prototype = {
-
-	get : function(index) {
-		return this.num[index];
-	},
-	
-	getLength : function() {
-		return this.num.length;
-	},
-	
-	multiply : function(e) {
-	
-		var num = new Array(this.getLength() + e.getLength() - 1);
-	
-		for (var i = 0; i < this.getLength(); i++) {
-			for (var j = 0; j < e.getLength(); j++) {
-				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
-			}
-		}
-	
-		return new QRPolynomial(num, 0);
-	},
-	
-	mod : function(e) {
-	
-		if (this.getLength() - e.getLength() < 0) {
-			return this;
-		}
-	
-		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
-	
-		var num = new Array(this.getLength() );
-		
-		for (var i = 0; i < this.getLength(); i++) {
-			num[i] = this.get(i);
-		}
-		
-		for (var x = 0; x < e.getLength(); x++) {
-			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
-		}
-	
-		// recursive call
-		return new QRPolynomial(num, 0).mod(e);
-	}
-};
-
-module.exports = QRPolynomial;
-
-};
-modules["./QRMode"] = function(require,module){
-module.exports = {
-    MODE_NUMBER :       1 << 0,
-    MODE_ALPHA_NUM :    1 << 1,
-    MODE_8BIT_BYTE :    1 << 2,
-    MODE_KANJI :        1 << 3
-};
-
-};
-modules["./QRMaskPattern"] = function(require,module){
-module.exports = {
-	PATTERN000 : 0,
-	PATTERN001 : 1,
-	PATTERN010 : 2,
-	PATTERN011 : 3,
-	PATTERN100 : 4,
-	PATTERN101 : 5,
-	PATTERN110 : 6,
-	PATTERN111 : 7
-};
-
 };
 modules["./QRUtil"] = function(require,module){
 var QRMode = require('./QRMode');
@@ -565,7 +557,7 @@ var QRUtil = {
         [6, 24, 42],
         [6, 26, 46],
         [6, 28, 50],
-        [6, 30, 54],        
+        [6, 30, 54],
         [6, 32, 58],
         [6, 34, 62],
         [6, 26, 46, 66],
@@ -604,7 +596,7 @@ var QRUtil = {
     getBCHTypeInfo : function(data) {
         var d = data << 10;
         while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
-            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );    
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );
         }
         return ( (data << 10) | d) ^ QRUtil.G15_MASK;
     },
@@ -612,7 +604,7 @@ var QRUtil = {
     getBCHTypeNumber : function(data) {
         var d = data << 12;
         while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
-            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );    
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );
         }
         return (data << 12) | d;
     },
@@ -634,9 +626,9 @@ var QRUtil = {
     },
 
     getMask : function(maskPattern, i, j) {
-        
+
         switch (maskPattern) {
-            
+
         case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
         case QRMaskPattern.PATTERN001 : return i % 2 === 0;
         case QRMaskPattern.PATTERN010 : return j % 3 === 0;
@@ -709,15 +701,15 @@ var QRUtil = {
     },
 
     getLostPoint : function(qrCode) {
-        
+
         var moduleCount = qrCode.getModuleCount();
         var lostPoint = 0;
-        var row = 0; 
+        var row = 0;
         var col = 0;
 
-        
+
         // LEVEL1
-        
+
         for (row = 0; row < moduleCount; row++) {
 
             for (col = 0; col < moduleCount; col++) {
@@ -772,12 +764,12 @@ var QRUtil = {
 
         for (row = 0; row < moduleCount; row++) {
             for (col = 0; col < moduleCount - 6; col++) {
-                if (qrCode.isDark(row, col) && 
-                        !qrCode.isDark(row, col + 1) && 
-                         qrCode.isDark(row, col + 2) && 
-                         qrCode.isDark(row, col + 3) && 
-                         qrCode.isDark(row, col + 4) && 
-                        !qrCode.isDark(row, col + 5) && 
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row, col + 1) &&
+                         qrCode.isDark(row, col + 2) &&
+                         qrCode.isDark(row, col + 3) &&
+                         qrCode.isDark(row, col + 4) &&
+                        !qrCode.isDark(row, col + 5) &&
                          qrCode.isDark(row, col + 6) ) {
                     lostPoint += 40;
                 }
@@ -799,7 +791,7 @@ var QRUtil = {
         }
 
         // LEVEL4
-        
+
         var darkCount = 0;
 
         for (col = 0; col < moduleCount; col++) {
@@ -809,17 +801,16 @@ var QRUtil = {
                 }
             }
         }
-        
+
         var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
         lostPoint += ratio * 10;
 
-        return lostPoint;       
+        return lostPoint;
     }
 
 };
 
 module.exports = QRUtil;
-
 };
 modules["./vendor/QRCode"] = function(require,module){
 //---------------------------------------------------------------------
@@ -832,7 +823,7 @@ modules["./vendor/QRCode"] = function(require,module){
 // Licensed under the MIT license:
 //   http://www.opensource.org/licenses/mit-license.php
 //
-// The word "QR Code" is registered trademark of 
+// The word "QR Code" is registered trademark of
 // DENSO WAVE INCORPORATED
 //   http://www.denso-wave.com/qrcode/faqpatent-e.html
 //
@@ -856,13 +847,13 @@ function QRCode(typeNumber, errorCorrectLevel) {
 }
 
 QRCode.prototype = {
-	
+
 	addData : function(data) {
 		var newData = new QR8bitByte(data);
 		this.dataList.push(newData);
 		this.dataCache = null;
 	},
-	
+
 	isDark : function(row, col) {
 		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
 			throw new Error(row + "," + col);
@@ -873,7 +864,7 @@ QRCode.prototype = {
 	getModuleCount : function() {
 		return this.moduleCount;
 	},
-	
+
 	make : function() {
 		// Calculate automatically typeNumber if provided is < 1
 		if (this.typeNumber < 1 ){
@@ -900,96 +891,96 @@ QRCode.prototype = {
 		}
 		this.makeImpl(false, this.getBestMaskPattern() );
 	},
-	
+
 	makeImpl : function(test, maskPattern) {
-		
+
 		this.moduleCount = this.typeNumber * 4 + 17;
 		this.modules = new Array(this.moduleCount);
-		
+
 		for (var row = 0; row < this.moduleCount; row++) {
-			
+
 			this.modules[row] = new Array(this.moduleCount);
-			
+
 			for (var col = 0; col < this.moduleCount; col++) {
 				this.modules[row][col] = null;//(col + row) % 3;
 			}
 		}
-	
+
 		this.setupPositionProbePattern(0, 0);
 		this.setupPositionProbePattern(this.moduleCount - 7, 0);
 		this.setupPositionProbePattern(0, this.moduleCount - 7);
 		this.setupPositionAdjustPattern();
 		this.setupTimingPattern();
 		this.setupTypeInfo(test, maskPattern);
-		
+
 		if (this.typeNumber >= 7) {
 			this.setupTypeNumber(test);
 		}
-	
+
 		if (this.dataCache === null) {
 			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
 		}
-	
+
 		this.mapData(this.dataCache, maskPattern);
 	},
 
 	setupPositionProbePattern : function(row, col)  {
-		
+
 		for (var r = -1; r <= 7; r++) {
-			
+
 			if (row + r <= -1 || this.moduleCount <= row + r) continue;
-			
+
 			for (var c = -1; c <= 7; c++) {
-				
+
 				if (col + c <= -1 || this.moduleCount <= col + c) continue;
-				
-				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) || 
-                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) || 
+
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) ||
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) ||
                      (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
 					this.modules[row + r][col + c] = true;
 				} else {
 					this.modules[row + r][col + c] = false;
 				}
-			}		
-		}		
+			}
+		}
 	},
-	
+
 	getBestMaskPattern : function() {
-	
+
 		var minLostPoint = 0;
 		var pattern = 0;
-	
+
 		for (var i = 0; i < 8; i++) {
-			
+
 			this.makeImpl(true, i);
-	
+
 			var lostPoint = QRUtil.getLostPoint(this);
-	
+
 			if (i === 0 || minLostPoint >  lostPoint) {
 				minLostPoint = lostPoint;
 				pattern = i;
 			}
 		}
-	
+
 		return pattern;
 	},
-	
+
 	createMovieClip : function(target_mc, instance_name, depth) {
-	
+
 		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
 		var cs = 1;
-	
+
 		this.make();
 
 		for (var row = 0; row < this.modules.length; row++) {
-			
+
 			var y = row * cs;
-			
+
 			for (var col = 0; col < this.modules[row].length; col++) {
-	
+
 				var x = col * cs;
 				var dark = this.modules[row][col];
-			
+
 				if (dark) {
 					qr_mc.beginFill(0, 100);
 					qr_mc.moveTo(x, y);
@@ -1000,19 +991,19 @@ QRCode.prototype = {
 				}
 			}
 		}
-		
+
 		return qr_mc;
 	},
 
 	setupTimingPattern : function() {
-		
+
 		for (var r = 8; r < this.moduleCount - 8; r++) {
 			if (this.modules[r][6] !== null) {
 				continue;
 			}
 			this.modules[r][6] = (r % 2 === 0);
 		}
-	
+
 		for (var c = 8; c < this.moduleCount - 8; c++) {
 			if (this.modules[6][c] !== null) {
 				continue;
@@ -1020,27 +1011,27 @@ QRCode.prototype = {
 			this.modules[6][c] = (c % 2 === 0);
 		}
 	},
-	
+
 	setupPositionAdjustPattern : function() {
-	
+
 		var pos = QRUtil.getPatternPosition(this.typeNumber);
-		
+
 		for (var i = 0; i < pos.length; i++) {
-		
+
 			for (var j = 0; j < pos.length; j++) {
-			
+
 				var row = pos[i];
 				var col = pos[j];
-				
+
 				if (this.modules[row][col] !== null) {
 					continue;
 				}
-				
+
 				for (var r = -2; r <= 2; r++) {
-				
+
 					for (var c = -2; c <= 2; c++) {
-					
-						if (Math.abs(r) === 2 || 
+
+						if (Math.abs(r) === 2 ||
                             Math.abs(c) === 2 ||
                             (r === 0 && c === 0) ) {
 							this.modules[row + r][col + c] = true;
@@ -1052,34 +1043,34 @@ QRCode.prototype = {
 			}
 		}
 	},
-	
+
 	setupTypeNumber : function(test) {
-	
+
 		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
         var mod;
-	
+
 		for (var i = 0; i < 18; i++) {
 			mod = (!test && ( (bits >> i) & 1) === 1);
 			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
 		}
-	
+
 		for (var x = 0; x < 18; x++) {
 			mod = (!test && ( (bits >> x) & 1) === 1);
 			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
 		}
 	},
-	
+
 	setupTypeInfo : function(test, maskPattern) {
-	
+
 		var data = (this.errorCorrectLevel << 3) | maskPattern;
 		var bits = QRUtil.getBCHTypeInfo(data);
         var mod;
-	
-		// vertical		
+
+		// vertical
 		for (var v = 0; v < 15; v++) {
-	
+
 			mod = (!test && ( (bits >> v) & 1) === 1);
-	
+
 			if (v < 6) {
 				this.modules[v][8] = mod;
 			} else if (v < 8) {
@@ -1088,12 +1079,12 @@ QRCode.prototype = {
 				this.modules[this.moduleCount - 15 + v][8] = mod;
 			}
 		}
-	
+
 		// horizontal
 		for (var h = 0; h < 15; h++) {
-	
+
 			mod = (!test && ( (bits >> h) & 1) === 1);
-			
+
 			if (h < 8) {
 				this.modules[8][this.moduleCount - h - 1] = mod;
 			} else if (h < 9) {
@@ -1102,53 +1093,53 @@ QRCode.prototype = {
 				this.modules[8][15 - h - 1] = mod;
 			}
 		}
-	
+
 		// fixed module
 		this.modules[this.moduleCount - 8][8] = (!test);
-	
+
 	},
-	
+
 	mapData : function(data, maskPattern) {
-		
+
 		var inc = -1;
 		var row = this.moduleCount - 1;
 		var bitIndex = 7;
 		var byteIndex = 0;
-		
+
 		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
-	
+
 			if (col === 6) col--;
-	
+
 			while (true) {
-	
+
 				for (var c = 0; c < 2; c++) {
-					
+
 					if (this.modules[row][col - c] === null) {
-						
+
 						var dark = false;
-	
+
 						if (byteIndex < data.length) {
 							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
 						}
-	
+
 						var mask = QRUtil.getMask(maskPattern, row, col - c);
-	
+
 						if (mask) {
 							dark = !dark;
 						}
-						
+
 						this.modules[row][col - c] = dark;
 						bitIndex--;
-	
+
 						if (bitIndex === -1) {
 							byteIndex++;
 							bitIndex = 7;
 						}
 					}
 				}
-								
+
 				row += inc;
-	
+
 				if (row < 0 || this.moduleCount <= row) {
 					row -= inc;
 					inc = -inc;
@@ -1156,7 +1147,7 @@ QRCode.prototype = {
 				}
 			}
 		}
-		
+
 	}
 
 };
@@ -1165,11 +1156,11 @@ QRCode.PAD0 = 0xEC;
 QRCode.PAD1 = 0x11;
 
 QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
-	
+
 	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
-	
+
 	var buffer = new QRBitBuffer();
-	
+
 	for (var i = 0; i < dataList.length; i++) {
 		var data = dataList[i];
 		buffer.put(data.mode, 4);
@@ -1184,10 +1175,10 @@ QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
 	}
 
 	if (buffer.getLengthInBits() > totalDataCount * 8) {
-		throw new Error("code length overflow. (" + 
-            buffer.getLengthInBits() + 
-            ">" +  
-            totalDataCount * 8 + 
+		throw new Error("code length overflow. (" +
+            buffer.getLengthInBits() +
+            ">" +
+            totalDataCount * 8 +
             ")");
 	}
 
@@ -1203,12 +1194,12 @@ QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
 
 	// padding
 	while (true) {
-		
+
 		if (buffer.getLengthInBits() >= totalDataCount * 8) {
 			break;
 		}
 		buffer.put(QRCode.PAD0, 8);
-		
+
 		if (buffer.getLengthInBits() >= totalDataCount * 8) {
 			break;
 		}
@@ -1221,13 +1212,13 @@ QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
 QRCode.createBytes = function(buffer, rsBlocks) {
 
 	var offset = 0;
-	
+
 	var maxDcCount = 0;
 	var maxEcCount = 0;
-	
+
 	var dcdata = new Array(rsBlocks.length);
 	var ecdata = new Array(rsBlocks.length);
-	
+
 	for (var r = 0; r < rsBlocks.length; r++) {
 
 		var dcCount = rsBlocks[r].dataCount;
@@ -1235,14 +1226,14 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 
 		maxDcCount = Math.max(maxDcCount, dcCount);
 		maxEcCount = Math.max(maxEcCount, ecCount);
-		
+
 		dcdata[r] = new Array(dcCount);
-		
+
 		for (var i = 0; i < dcdata[r].length; i++) {
 			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
 		}
 		offset += dcCount;
-		
+
 		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
 		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
 
@@ -1254,7 +1245,7 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 		}
 
 	}
-	
+
 	var totalCodeCount = 0;
 	for (var y = 0; y < rsBlocks.length; y++) {
 		totalCodeCount += rsBlocks[y].totalCount;
@@ -1284,7 +1275,6 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 };
 
 module.exports = QRCode;
-
 };
 modules["./public/data"] = function(require,module){
 'use strict';
@@ -1328,10 +1318,456 @@ const JOBS=[
  ['总督','限一次。自首时可以不翻身份牌。','William Phips']
 ];
 if(typeof module!=='undefined') module.exports={CARDS,JOBS};
-
+};
+modules["./public/en"] = function(require,module){
+'use strict';
+const english={
+  "混洗传染": "Shuffled Conspiracy",
+  "将所有人选走的暗牌洗混，再各发一张。": "Shuffle all chosen cards together and deal one back to each player.",
+  "隐瞒阵营": "Secret allegiance",
+  "出局时翻开身份牌，但不公告是否曾是女巫。": "Eliminated players reveal their cards but do not announce whether they were ever a Witch.",
+  "增加女巫": "Extra Witch",
+  "4～5 人用 2 张女巫牌，6～12 人用 3 张。": "Use 2 Witches with 4–5 players and 3 with 6–12.",
+  "二选一翻牌": "Choose one of two",
+  "被选者还剩 4～5 张暗牌时，指定两张，由被选者决定翻哪张。": "When a target has 4 or 5 hidden cards, select two. They decide which one to reveal.",
+  "正在准备…": "Preparing…",
+  "正在连接": "Connecting to",
+  "无法连接，请确认开房手机保持游戏界面，所有人连接同一 Wi-Fi。": "Cannot connect. Keep the host iPhone on the game screen and use the same Wi-Fi.",
+  "无法连接牌桌，请检查网络后重试": "Unable to reach the table. Check your connection and retry.",
+  "进入房间": "Enter room",
+  "创建房间": "Create room",
+  "本机试玩": "Practice",
+  "关闭": "Close",
+  "加入房间": "Join room",
+  "当前线路为": "Server ",
+  "，请和房主保持一致。": ". Use the same server as the host.",
+  "请使用房主分享的局域网地址，并连接同一网络。": "Use the local address from your host and join the same network.",
+  "玩家昵称": "Nickname",
+  "输入昵称": "Enter a name",
+  "房间号": "Room code",
+  "已加入电脑玩家。": "Bots have joined.",
+  "可调整人数、选择版本后开局。": "Adjust the number of players and mode before starting.",
+  "复制邀请链接": "Copy invite link",
+  "保持网页在前台，开局前核对昵称。": "Keep this tab open. Check names before starting.",
+  "房主暂离时请等对方回到页面。": "If the host steps away, wait for them to return.",
+  "当前浏览器无法保存进度，请勿刷新。": "This browser cannot save progress. Do not reload.",
+  "房 间 号": "Room code",
+  "扫码加入牌桌": "Scan to join",
+  "线路": "Server",
+  "本机开热点": "My hotspot",
+  "手动填 IP": "Enter IP",
+  "请朋友在「无线局域网 → 热点旁的 ⓘ」核对「路由器」。若与上方地址不同，点「手动填 IP」修改。": "On a guest phone, open Wi-Fi → ⓘ next to the hotspot → Router. If it differs from the address above, tap Enter IP.",
+  "这台手机也在开个人热点？请朋友先连上热点，再点「本机开热点」。": "Hosting a Personal Hotspot? Connect the other phones first, then tap My hotspot.",
+  "请保持此页面打开，勿刷新或锁屏。": "Keep this screen open and unlocked. Do not reload.",
+  "清空": "Clear",
+  "删除": "Delete",
+  "更新二维码": "Update QR code",
+  "重新自动识别": "Detect again",
+  "本机开热点时，填朋友手机上该热点的「路由器」地址。连接 Wi-Fi 时，填开房手机的「IP 地址」。": "For your own hotspot, enter the Router shown on a guest phone. On Wi-Fi, enter the host phone’s IP address.",
+  "邀请 IP 地址": "Invite IP address",
+  "点下方数字填写": "Use the keypad below",
+  "不发角色牌，无角色技能。保留女巫、警长和村民身份。": "No public roles or abilities. Witch, Constable and Villager cards stay in play.",
+  "每人一张公开角色牌，幽灵模式下技能停用。": "Each player gets one public role. Abilities are off in Ghost mode.",
+  "每人一张公开角色牌，标准模式下可使用角色技能。": "Each player gets one public role and can use its ability in standard play.",
+  "再邀请 1 人或添加电脑": "Invite another player or add a bot",
+  "幽灵模式 · 自动加入": "Ghost mode · Adding",
+  "名幽灵": "ghost seats",
+  "标准模式 · 可选进阶规则": "Standard · Optional variants",
+  "· 我": "· You",
+  "电脑": "Bot",
+  "离线": "Offline",
+  "房主": "Host",
+  "已入座": "Seated",
+  "移除": "Remove",
+  "连上这台 iPhone 的热点后扫码": "Connect to this iPhone’s hotspot, then scan.",
+  "同一 Wi-Fi 下扫码或打开邀请链接": "Scan or open the link on the same Wi-Fi.",
+  "请选择邀请地址以生成二维码": "Choose an address to generate a QR code.",
+  "未识别到局域网地址，请检查网络。": "No LAN address found. Check your network.",
+  "添加电脑": "Add bot",
+  "等待加入": "Open seat",
+  "幽灵没有行动回合，可以查验其暗牌，警长可自保。": "Ghosts take no turns. You may inspect them. The Constable may protect themselves.",
+  "还需 1 人开局": "Need one more player",
+  "开始幽灵模式": "Start Ghost mode",
+  "开始游戏": "Start game",
+  "等待房主开始游戏…": "Waiting for the host to start…",
+  "等候入座": "Players",
+  "游戏版本": "Game mode",
+  "基础版": "Basic",
+  "角色版": "Roles",
+  "2–3 席幽灵模式 · 4–12 席标准模式 · 电脑占用普通席位": "2–3 seats for Ghost mode, 4–12 for standard. Bots count as seats.",
+  "游戏规则": "Rules",
+  "基础版 · 本局已选": "Basic · Selected",
+  "角色版每人另有 1 个公开角色，4–7 人时从两个角色中选一。": " In Roles mode everyone gets a public role. With 4–7 players, choose one of two.",
+  "角色版中部分技能会改变门槛。": " Some roles change this threshold.",
+  "· 已选": "· Selected",
+  "角色图鉴 · 15 位": "Role guide · 15 roles",
+  "女巫镇 · 第 5 次印刷": "Salem 1692 · Fifth printing",
+  "房主可在开局前选择。跳过公开角色和技能，直接进入黎明。女巫、警长和村民身份照常发放。": "The host can select Basic before starting. Skip public roles and abilities and go straight to Dawn. Witch, Constable and Villager cards are still dealt.",
+  "从未持有女巫牌的玩家属于村民阵营。只要曾经拿到女巫牌就永久加入女巫阵营。标准局翻出所有女巫牌，村民立即赢。活人全是女巫时女巫立即赢。": "You are a Villager until you hold a Witch card. Once a Witch, always a Witch. In standard play, revealing all Witch cards wins for the Villagers. If only Witches are alive, the Witches win.",
+  "2–3 席 · 幽灵模式": "2–3 seats · Ghost mode",
+  "2 席加入两个幽灵，3 席加入一个。电脑算作普通席位。每个座位 5 张身份、3 张手牌，整局 1 张女巫和 1 张警长。角色技能全部停用。幽灵没有回合，但可以成为目标。": "Add two ghosts with two players or one ghost with three. Bots count as players. Each seat gets five trials and three hand cards. There is one Witch and one Constable. Role abilities are off. Ghosts have no turns but can be targeted.",
+  "可以用整个回合查验一张幽灵暗牌。只有你能看见结果，幽灵剩余暗牌立即洗混。牌堆顶弃两张，遇黑牌照常执行。传染时若某人要交牌给幽灵，由他左边下一名非幽灵玩家代选。": "Spend your entire turn inspecting one hidden ghost card. Only you see it. Reshuffle the hidden cards and discard the top two deck cards, resolving black cards. During Conspiracy the next non-ghost to the left of a player giving a card to a ghost chooses for the ghost.",
+  "仅幽灵是女巫时，黎明与夜袭目标随机。警长可自保或放弃。自首和避难仍有效。未挡住的夜袭改由目标左边下一名非幽灵玩家选两张身份翻开，仅剩一张就翻一张。": "If only ghosts are Witches, Dawn and attack targets are random. The Constable may protect themselves or pass. Confession and Asylum still work. After an unblocked attack the next non-ghost to the left chooses two of the target’s cards to reveal, or the last one if only one remains.",
+  "胜负": "Winning",
+  "翻出女巫牌，村民胜。翻出警长牌、任意玩家或幽灵死亡，或所有非幽灵玩家都成为女巫，女巫胜。最后一种情形下，最后转变的玩家单独落败。夜袭同时翻出女巫与警长时，本桌优先判村民胜。": "Reveal the Witch to win for the Villagers. Reveal the Constable, eliminate anyone including a ghost, or turn every non-ghost into a Witch and the Witches win. In the last case the final convert loses. If an attack reveals the Witch and Constable together, Villagers win at this table.",
+  "4–12 席 · 准备与白天": "4–12 seats · Setup and day",
+  "每人 3 张手牌。4–7 人每人 5 张身份牌，8–9 人每人 4 张，10–12 人每人 3 张。4–5 人共 1 张女巫，其余人数共 2 张，每局 1 张警长。身份可以重叠。": "Deal three hand cards each. Deal five trials at 4–7 players, four at 8–9 or three at 10–12. Use one Witch at 4–5 and two from 6 up. Always include one Constable. A player may have both.",
+  "女巫秘密指定黑猫，可选自己。黑猫持有者先手，按座号递增轮转。每回合二选一，抽两张并结束，或对其他人打出一张以上的牌再结束。不能直接影响自己。": "Witches secretly assign the Black Cat, possibly to themselves. Its holder starts. Follow seat order. Either draw two cards and end your turn or play one or more cards on others and end your turn. You cannot directly target yourself.",
+  "红牌留在桌上，满 7 点时，最后出牌者选择目标的一张暗牌翻开，随后清空全部红牌，多余指控不累加。": "Red cards stay on the table. At seven points the player who reached the threshold chooses a trial to reveal. Discard all red cards on that player. Excess points do not carry over.",
+  "绿牌用完即弃，拘留留到跳过回合。蓝牌持续生效。": "Discard green cards after resolving them, except Stocks which stays until a turn is skipped. Blue cards stay in effect.",
+  "传染、黑猫与夜晚": "Conspiracy, Black Cat and Night",
+  "黑牌占抽牌次数，立即结算。抽到传染的人先选黑猫持有者一张身份牌翻开。每人再秘密选择左邻（下一位存活玩家）的一张暗牌，同时交换。警长权力随未公开的警长牌转移。": "Black cards count as draws and resolve immediately. Whoever draws Conspiracy first reveals a trial of the Black Cat holder. Everyone secretly picks a hidden trial from the next living player to the left, then passes simultaneously. The hidden Constable card transfers its power.",
+  "入夜后女巫选择任一人，包括自己。警长保护一名他人。公布保护对象后，大家有 30 秒选择是否翻一张自己的牌自首。受保护、自首或持有避难者免疫夜袭。夜后从中断处继续，牌堆耗尽才洗弃牌，夜晚置底。": "At Night the Witches may choose anyone, even themselves. The Constable protects someone else. Once protection is announced, you have 30 seconds to reveal a trial to confess. Protection, confession or Asylum prevents the attack. Resume where play stopped. When the deck runs out, shuffle the discard pile and place Night at the bottom.",
+  "女巫秘密投票，多数决定，平票随机。女巫仅在开局及入夜确认同伴。系统代主持，其他人看不到夜间选票。": "Witches vote secretly. The most votes wins and ties are random. Witches learn their allies at setup and Night only. The app moderates and hides individual night votes.",
+  "出局、终局与操作": "Elimination and endgame",
+  "标准局中女巫牌翻出、全部身份公开或夜袭成功均会出局。出局者公开身份与阵营，限一次三个字的遗言。情侣连死若同时使双方落败，由触发致命行动者决定谁先死。夜晚由抽到夜晚牌的人决定。仅剩两人移除所有蓝牌、嫁祸和抢劫。": "In standard play you are out if your Witch is exposed, all trials are revealed or an attack succeeds. Reveal cards and allegiance and leave one final message of up to three characters. If the order of two Matchmaker deaths decides the winner, the person who caused them chooses. At Night this is the player who drew Night. With two players left, remove blue cards, Scapegoat and Robbery.",
+  "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 45 秒后由电脑暂代，原标签页恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 45 seconds. Reconnect in the same tab to take over.",
+  "进阶规则 · 仅限标准局": "Variants · Standard only",
+  "开局前由房主点选，默认关闭。": "Optional rules start off. The host can enable them in the lobby.",
+  "卡牌图鉴 · 59 张": "Card guide · 59 cards",
+  "确认角色": "Confirm roles",
+  "黎明": "Dawn",
+  "白天": "Day",
+  "夜晚": "Night",
+  "警长守护": "Protection",
+  "自首": "Confess",
+  "黑猫": "Black Cat",
+  "传染": "Conspiracy",
+  "审判": "Trial",
+  "角色能力": "Role ability",
+  "牧师取牌": "Minister’s pick",
+  "分配遗物": "Inheritance",
+  "整理牌堆": "Arrange deck",
+  "终局": "Game over",
+  "查验幽灵": "Inspect ghost",
+  "夜袭翻牌": "Night reveal",
+  "情侣连死": "Linked deaths",
+  "确认入座 ·": "Take seat ·",
+  "（技能停用）": " (ability off)",
+  "查验": "Inspect",
+  "先出局 ·": "out first ·",
+  "胜": " wins",
+  "号": "",
+  "不保护": "No protection",
+  "号 ·": "·",
+  "（自己）": " (you)",
+  "· 移除": "· Remove ",
+  "证据": "Evidence",
+  "张指控": " Accusations",
+  "· 当作目击": "· as Witness",
+  "不自首": "Do not confess",
+  "放弃": "Pass",
+  "抽两张": "Draw two",
+  "结束回合": "End turn",
+  "清除自身指控": "Clear my red cards",
+  "抽": "Draw",
+  "张": "cards",
+  "免翻牌自首": "Confess without revealing",
+  "重排牌堆": "Arrange deck",
+  "从弃牌堆取牌": "Take from discard",
+  "确认顺序并抽牌": "Confirm order and draw",
+  "你赢了": "You win",
+  "你落败了": "You lost",
+  "（": " (",
+  "）": ")",
+  "返回房间再来一局": "Back to lobby",
+  "等待房主返回房间": "Waiting for the host",
+  "阵营获胜 ·": " team wins ·",
+  "确认公开角色 · 幽灵模式不使用角色技能": "Confirm your role · Abilities are off in Ghost mode",
+  "选择公开角色，确认后不可更换": "Choose a public role. You cannot change it later.",
+  "将黑猫交给谁？可选择自己": "Who gets the Black Cat? You may pick yourself.",
+  "轮到你了": "Your turn",
+  "正在行动": "is acting",
+  "秘密选择夜袭目标，可选择自己或同伴": "Choose a secret target. You can choose yourself or an ally.",
+  "选择保护对象，可自保或放弃": "Protect someone, yourself or pass.",
+  "选择要保护的其他玩家": "Choose someone else to protect.",
+  "秘密查看": "Privately inspect one of",
+  "的一张暗牌。随后洗混暗牌，弃掉牌顶两张。": "’s cards. Shuffle their hidden cards and discard two from the deck.",
+  "请选择": "Choose cards for",
+  "要翻开的身份牌组合": "to reveal.",
+  "两种死亡顺序将产生不同胜方，请决定谁先出局。": "The order of deaths decides who wins. Who dies first?",
+  "请从指定的两张身份牌中选择一张公开。": "Reveal one of the two selected trials.",
+  "翻一张身份牌自首可免疫夜袭，翻到女巫或最后一张仍会出局。": "Confess by revealing a trial to stop the attack. Revealing a Witch or your last card still eliminates you.",
+  "请翻开": "Reveal one of",
+  "的一张身份牌": "’s trial cards",
+  "从左邻": "Take a hidden card from",
+  "取一张暗牌": "on your left",
+  "，请揭开一张身份牌": " · Reveal a trial",
+  "是否发动角色能力？": "Use your role ability?",
+  "选择弃牌加入手牌": "Take a card from the discard pile",
+  "选择遗物加入手牌": "Choose a card to inherit",
+  "依次点击两张牌交换位置，左上为牌顶": "Tap two cards to swap them. The top left is drawn first.",
+  "你已出局 · 旁观中": "Eliminated · Watching",
+  "女巫正在秘密行动": "Witches are choosing secretly",
+  "警长正在秘密行动": "The Constable is choosing secretly",
+  "女巫正在安放黑猫": "Witches are placing the Black Cat",
+  "正在为": "is revealing a card for",
+  "翻牌": " ",
+  "正在审判": "is trying",
+  "等待其他玩家完成选择…": "Waiting for other players…",
+  "请指定": "Choose two of",
+  "的两张暗牌，由对方选一张公开。": "’s hidden trials. They choose one to reveal.",
+  "第 1 步 · 从左邻": "Step 1 · Which card from",
+  "取哪张暗牌？": "on your left?",
+  "第 2 步 · 代": "Step 2 · For",
+  "从": "from",
+  "选一张暗牌": "choose a hidden card",
+  "上一步": "Back",
+  "当前没有合适的目标": "No valid target right now",
+  "移给": "Move to",
+  "从谁移出": "Move from",
+  "取消": "Cancel",
+  "· 可继续出牌或结束": "· Play another card or end your turn",
+  "· 抽牌、出牌或查验幽灵": "· Draw, play or inspect a ghost",
+  "· 抽牌或点击手牌打出": "· Draw or tap a card to play",
+  "沙漏": "Hourglass",
+  "幽灵模式下所有角色技能均停用。": "All role abilities are off in Ghost mode.",
+  "当前复制": "Copying",
+  "，": ", ",
+  "我的身份": "My identity",
+  "女巫": "Witch",
+  "村民": "Villager",
+  "· 已出局": "· Eliminated",
+  "让警长牌翻开、让任一座位出局，或让所有非幽灵玩家转变。": "Reveal the Constable, eliminate any seat or convert all non-ghost players.",
+  "找出女巫牌。别翻到警长，也别让任何人或幽灵出局。": "Find the Witch. Keep the Constable hidden and everyone alive, including ghosts.",
+  "让所有存活者都属于女巫阵营。": "Make all survivors Witches.",
+  "翻出全部女巫牌。": "Reveal every Witch.",
+  "已知同伴为": " Known allies",
+  "、": ", ",
+  "公开": "Revealed",
+  "暗牌": "Hidden",
+  "依次点击两张暗牌，可秘密交换位置。": "Tap two hidden trials in order to swap them secretly.",
+  "阵营": " team",
+  "幽灵模式": "Ghost mode",
+  "翻女巫牌村民胜，翻警长牌女巫胜": "Reveal the Witch for Villagers or the Constable for Witches",
+  "(我)": "(you)",
+  "无回合": "No turn",
+  "准备中": "Preparing",
+  "· 出局": "· Out",
+  "阵营保密": "Team hidden",
+  "· 女巫": "· Witch",
+  "拘留×": "Stocks ×",
+  "手牌": " Hand",
+  "指控 +": "Charge +",
+  "持续": "Ongoing",
+  "行动": "Action",
+  "· 开房手机勿刷新或锁屏": "· Keep the host iPhone open and unlocked",
+  "身份": " role",
+  "显示": "Show",
+  "隐藏": "Hide",
+  "所有人确认角色后发放。": "Cards are dealt after everyone confirms a role.",
+  "暂无手牌": "No cards",
+  "第": "Day",
+  "天": " ",
+  "和大家讨论…": "Discuss…",
+  "三字遗言": "Last 3 chars",
+  "发送": "Send",
+  "天 ·": "·",
+  "余": "Left",
+  "我的手牌": "My hand",
+  "点击卡牌查看或使用": "Tap a card to use it",
+  "小镇纪事": "Town chronicle",
+  "秒": "s",
+  "当前浏览器不支持全屏": "Full screen is unavailable in this browser.",
+  "请输入 4 位房间号": "Enter the four-digit room code.",
+  "请输入有效的局域网 IPv4 地址": "Enter a valid local IPv4 address.",
+  "移除玩家": "Remove player",
+  "确认移除": "Confirm removal",
+  "确定移除": "Remove",
+  "？": "?",
+  "请长按下方地址复制": "Press and hold the address to copy.",
+  "邀请链接已复制": "Invite link copied",
+  "关闭房间": "Close room",
+  "所有玩家将断开连接。": " All players will disconnect.",
+  "确认关闭房间": "Close room",
+  "结束本局并返回房间": "End game and return to lobby",
+  "关闭后本局进度会清空。": "Closing the room clears this game.",
+  "离开房间": "Leave room",
+  "确认离开当前房间？": "Leave this room?",
+  "离开后将由电脑永久接替你的座位。": "A bot will permanently take this seat.",
+  "结束全桌对局并返回房间": "End game and return everyone to lobby",
+  "结束本局": "End game",
+  "确认结束本局": "Confirm end",
+  "全体玩家将返回房间，本局进度会丢失。": "Everyone will return to the lobby. Progress will be lost.",
+  "幽灵不行动，可以查验其身份或对其出牌。": "Ghosts do not act. You can inspect them or play cards on them.",
+  "尚未确认角色": "Role not yet confirmed",
+  "指控": "Accusation",
+  "拘留": "Stocks",
+  "次": "turns",
+  "增加 1 点指控。": "Add 1 accusation point.",
+  "增加 3 点指控。": "Add 3 accusation points.",
+  "目击": "Witness",
+  "增加 7 点指控。": "Add 7 accusation points.",
+  "嫁祸": "Scapegoat",
+  "把一人的全部桌面牌移给另一人，包括指控、拘留和蓝牌。": "Move all table cards from one player to another, including charges, Stocks and blue cards.",
+  "辩护": "Alibi",
+  "为他人移除至多 3 张指控或 1 张证据。": "Remove up to three Accusations or one Evidence from someone else.",
+  "纵火": "Arson",
+  "弃掉一人的全部手牌。": "Discard another player’s entire hand.",
+  "令一人跳过下个回合。可叠加。": "Skip the next turn. Multiple cards stack.",
+  "诅咒": "Curse",
+  "弃掉一人面前指定的蓝牌。": "Discard a chosen blue card in front of another player.",
+  "避难": "Asylum",
+  "持有期间免受夜袭。": "You cannot be attacked at night while holding this card.",
+  "信徒": "Piety",
+  "他人不能直接对你打红牌。嫁祸仍有效，角色版中也挡不住医生的技能。": "No one may play red cards directly on you. Scapegoat and the Doctor’s ability still apply.",
+  "情侣": "Matchmaker",
+  "两名持有者同生共死。两张同在一人面前则一同弃掉。": "Both holders die together. Discard both cards if they reach the same player.",
+  "抢劫": "Robbery",
+  "将一人的全部手牌交给另一人。": "Give one player’s entire hand to another.",
+  "曾持有即为女巫。此牌翻开时出局。": "Once you hold this card you remain a Witch. You are out if it is revealed.",
+  "警长": "Constable",
+  "持暗牌者夜里可保护他人。幽灵模式还可自保或放弃，翻出警长牌女巫胜。": "While hidden, protect others at night. In Ghost mode you can protect yourself or pass. Revealing this card wins for Witches in that mode.",
+  "普通身份。所有身份牌翻开时出局。": "A normal trial. You are out when all trials are revealed.",
+  "抽到传染的人先揭开你的一张身份牌。": "The player who draws Conspiracy first reveals one of your trials.",
+  "每个人同时从左邻拿一张暗牌。": "Everyone takes a hidden trial from the player to their left at the same time.",
+  "女巫袭击、警长守护，然后决定是否自首。": "Witches attack, the Constable protects, then players may confess.",
+  "孩童": "Child",
+  "发起审判时，可移除自己面前的所有红牌。": "When you trigger a trial, you may remove all red cards in front of you.",
+  "少女": "Maiden",
+  "发起审判时，可在翻牌前抽两张，本回合可用。": "When you trigger a trial, you may draw two before the reveal and use them this turn.",
+  "布道者": "Preacher",
+  "对你的证据仅算 1 点。": "Evidence counts as only 1 against you.",
+  "地主": "Landowner",
+  "抽牌回合若抽到两张普通指控，展示并多抽一张。": "If you draw two plain Accusations in a draw turn, show them and draw one more.",
+  "大力士": "Strongman",
+  "你受到 8 点指控才会被审判。": "You go to trial at 8 points.",
+  "农夫": "Farmer",
+  "其他人死亡时获得其手牌和蓝牌，与复制者轮流挑选。": "When another player dies, inherit their hand and blue cards. Alternate picks with anyone copying you.",
+  "裁缝": "Seamstress",
+  "复制右边第一名存活者的能力。": "Copy the next living player to your right.",
+  "女仆": "Maid",
+  "免受黑猫、情侣的负面效果。": "Ignore the harmful effects of Black Cat and Matchmaker.",
+  "主妇": "Homemaker",
+  "他人身份被审判或黑猫揭开时，可抽一张。": "Draw one when another player’s trial is exposed by a trial or Black Cat.",
+  "牧师": "Minister",
+  "限两次。可用抽牌回合从弃牌堆选一至两张非黑牌。": "Twice per game, use a draw turn to take one or two non-black cards from the discard pile.",
+  "乞丐": "Beggar",
+  "免受抢劫和纵火。": "Immune to Robbery and Arson.",
+  "法官": "Judge",
+  "由你打到第 6 点即可审判，大力士则需 7 点。": "Trigger a trial when you bring someone to 6 points, or 7 for the Strongman.",
+  "说书人": "Storyteller",
+  "限一次。抽牌前可用 60 秒重排牌堆，之后正常抽牌。": "Once per game, spend up to 60 seconds arranging the deck before drawing normally.",
+  "医生": "Doctor",
+  "可将辩护当作 7 点目击使用。": "Play Alibi as a 7-point Witness.",
+  "总督": "Governor",
+  "限一次。自首时可以不翻身份牌。": "Once per game, confess without revealing a trial.",
+  "房主已关闭房间": "The host closed the room.",
+  "座位已失效，请重新加入": "Your seat expired. Join again.",
+  "正在重新连接，请稍后重试": "Reconnecting. Try again shortly.",
+  "房主暂时没有响应，请让房主回到游戏页面": "No response. Ask the host to return to the game.",
+  "请用 Safari 打开 HTTPS 网页，或选择本机试玩": "Open the HTTPS site in Safari or choose Practice.",
+  "线路连接超时，请在首页换一条线路": "Connection timed out. Choose another server on the home screen.",
+  "房号分配失败，请重试": "Could not assign a room. Try again.",
+  "找不到房间，请确认房号、线路以及房主是否在线": "Room not found. Check the code and server and ask the host to stay online.",
+  "请重新加入房间": "Please rejoin the room.",
+  "本机模式": "Practice",
+  "离线版": "Offline",
+  "网页联机": "Online",
+  "连接中": "Connecting",
+  "等待房主": "Waiting for host",
+  "小满": "Clover",
+  "纸鸢": "Kite",
+  "森森": "Fern",
+  "星河": "Galaxy",
+  "果酱": "Berry",
+  "圆月": "Moon",
+  "麦芽": "Barley",
+  "木棉": "Cotton",
+  "松子": "Pine",
+  "阿栗": "Chestnut",
+  "灰羽": "Feather",
+  "胡桃": "Walnut",
+  "对局已开始，请等待下一局": "Game in progress. Wait for the next one.",
+  "房间已满": "Room full",
+  "昵称需为 1～10 个可见字符": "Use 1 to 10 visible characters.",
+  "昵称已被使用，换一个试试": "Name taken. Try another.",
+  "幽灵1": "Ghost 1",
+  "幽灵2": "Ghost 2",
+  "该昵称为幽灵座位保留": "That name is reserved for ghosts.",
+  "请求无效": "Invalid request",
+  "地址无效": "Invalid address",
+  "房间过多，请稍后再试": "Too many rooms. Try again later.",
+  "找不到房间，请核对房间号": "Check your room code.",
+  "仅房主可操作": "Only the host can do that.",
+  "请先移除离线玩家": "Remove offline players first.",
+  "当前无法执行这项操作": "This action is unavailable.",
+  "需要 2～12 人，可添加电脑补位": "You need 2 to 12 players. You can add bots.",
+  "幽灵": "Ghost",
+  "阵营获胜，身份全部公开。": " team wins. All trials revealed.",
+  "女巫牌已揭开": "Witch revealed",
+  "警长牌已揭开": "Constable revealed",
+  "有玩家或幽灵出局": "A player or ghost was eliminated.",
+  "所有非幽灵玩家都已成为女巫，最后转变者落败": "All non-ghost players became Witches. The last convert loses.",
+  "最终对决，移除全部蓝牌、抢劫和嫁祸。": "Final duel. Blue cards, Robbery and Scapegoat removed.",
+  " 出局": " was eliminated",
+  "，属于": " on the ",
+  "情侣连死将决定胜负，由 ": "Linked deaths decide the game. ",
+  " 决定谁先出局。": " chooses who dies first.",
+  "裁缝的复制能力变化，现有指控已达到审判门槛。": "The Seamstress changed abilities. Existing charges now trigger a trial.",
+  " 的 ": "’s card ",
+  " 号身份是「": " is ",
+  " 抽到传染。": " drew Conspiracy.",
+  "传出": "Passed ",
+  "，从 ": ". From ",
+  "混洗牌堆": "the shuffled pile",
+  " 收到": " received ",
+  " 号位）": ")",
+  "混洗": "Shuffled ",
+  "传染完成，请重新查看自己的身份。": "Conspiracy finished. Check your trials again.",
+  "第 ": "Day ",
+  " 天 · ": " · ",
+  "夜幕降临，女巫秘密选择目标。": "Night falls. Witches choose secretly.",
+  "警长保护了 ": "The Constable protected ",
+  " 使用总督特权自首。": " confessed as Governor.",
+  "女巫选择了 ": "Witches chose ",
+  " 避过夜袭。": " survived the night.",
+  "查验弃牌 · ": "Discarded after inspection · ",
+  " 展示两张指控，再抽一张。": " showed two Accusations and drew one more.",
+  "查验 ": "Inspected ",
+  " 看到了「": " and saw ",
+  "」，其暗牌已洗混。": ". Their hidden cards were shuffled.",
+  " 查验了 ": " inspected ",
+  "，暗牌已洗混，弃掉牌顶两张。": ". Hidden cards shuffled and two discarded.",
+  " 受到审判。": " went to trial.",
+  " 对 ": " targeted ",
+  " 使用「": " with ",
+  "，移给 ": " and moved it to ",
+  "乞丐免受纵火和抢劫。": "The Beggar is immune to Arson and Robbery.",
+  "两张情侣牌在同一人面前，一起弃掉。": "Both Matchmakers reached one player and were discarded.",
+  "身份牌已秘密发放。按座位号递增顺序行动。": "Trials dealt. Play follows seat order.",
+  "幽灵模式 · 幽灵没有回合，全部角色技能停用。": "Ghost mode · Ghosts take no turns and all role abilities are off.",
+  "基础版 · 本局不发公开角色牌，所有人都没有角色技能。": "Basic · No public roles or role abilities.",
+  "黑猫来到 ": "Black Cat went to ",
+  " 身旁。": ".",
+  " 先手。": " starts.",
+  " 被拘留，跳过回合。": " was put in Stocks and skips a turn.",
+  " 使用说书人的能力。": " used the Storyteller ability.",
+  " 选择抽牌。": " chose to draw.",
+  " 从弃牌堆取牌。": " took from the discard pile.",
+  "幽灵没有行动回合": "Ghosts have no turn.",
+  "请输入 1～100 字": "Enter 1 to 100 characters.",
+  "遗言仅限一次，最多三个字": "One last message of up to three characters.",
+  "仅限白天发言": "Chat is available only during the day.",
+  " · 遗言": " · Last words",
+  "牌桌已更新，请重新操作": "Table updated. Try again.",
+  " 翻转了沙漏。": " started the hourglass.",
+  "请等待其他玩家": "Wait for the other players.",
+  "无效操作": "Invalid action",
+  "牌序无效": "Invalid card order",
+  "局域网": "Local",
+  "牌桌繁忙，请稍后重试": "Table busy. Try again.",
+  "请在开房手机上创建房间": "Create the room on the host phone.",
+  "请让开房手机保持游戏页面在前台": "Keep the game open on the host iPhone."
+};
+if(typeof module!=='undefined')module.exports=english;
 };
 modules["./game"] = function(require,module){
 'use strict';
+// Preserve player-supplied names and chat. Translate only system events and bot labels.
+const dictionary=require('./public/en');
+const term=key=>Object.hasOwn(dictionary,key)?dictionary[key]:key;
+const displayEn=p=>(p.bot||p.ghost)?term(p.name):p.name;
 const {randomInt}=require('node:crypto');
 const {CARDS,JOBS}=require('./public/data');
 const choose=a=>a[randomInt(a.length)];
@@ -1375,8 +1811,8 @@ function points(g,p) {
   const value=skill(g,p)===2?1:3;
   return p.red.reduce((s,n)=>s+(n===0?1:n===1?value:7),0);
 }
-function log(g,text,author='') {
-  g.history.push({text,author,d:g.day});
+function log(g,text,author='',en,by=author) {
+  g.history.push({text,author,en,by,d:g.day});
   if(g.history.length>160) g.history.shift();
 }
 function discard(g,...cards) {
@@ -1419,7 +1855,7 @@ function start(g) {
   for(const p of g.players) {
     const choices=jobs.splice(0,!g.small&&n<=7?2:1);
     Object.assign(p,{ids:ids.splice(0,size),open:Array(size).fill(false),choices,job:choices[0]??null,
-      hand:deck.splice(0,3),gear:[],red:[],skip:0,alive:true,notes:[],allies:[],uses:{},last:false,lastRed:null});
+      hand:deck.splice(0,3),gear:[],red:[],skip:0,alive:true,notes:[],notesEn:[],allies:[],uses:{},last:false,lastRed:null});
     p.witch=p.ids.includes(12);
   }
   deck.push(-1);
@@ -1439,7 +1875,7 @@ function advance(g,answer) {
   // The hourglass belongs to this turn. Sub-prompts (e.g. a trial)
   // cannot erase it, nor can they force an answer to an unrelated question.
   g.deadline=g.phase==='day'?g.turnDeadline:value?.seconds?Date.now()+value.seconds*1000:null;
-  if(done) log(g,g.winner+'阵营获胜，身份全部公开。');
+  if(done) log(g,g.winner+'阵营获胜，身份全部公开。', '', term(g.winner)+" team wins. All trials revealed.");
 }
 function* ask(phase,players,choices,info={},seconds=0) {
   const actions={};
@@ -1490,7 +1926,7 @@ function duel(g) {
   }
   g.deck=g.deck.filter(n=>!banned(n));
   g.trash=g.trash.filter(n=>!banned(n));
-  log(g,'最终对决，移除全部蓝牌、抢劫和嫁祸。');
+  log(g,'最终对决，移除全部蓝牌、抢劫和嫁祸。', '', "Final duel. Blue cards, Robbery and Scapegoat removed.");
 }
 // Resolve one death, including inheritance. If this determines the winner
 // the second death of a linked pair must not overwrite that result.
@@ -1501,7 +1937,7 @@ function* removePlayer(g,p) {
   const loot=[...p.hand.splice(0),...p.gear.splice(0)];
   discard(g,...p.red.splice(0),...Array(p.skip).fill(6));
   p.skip=0;
-  log(g,p.name+' 出局'+(g.rules.silent?'':'，属于'+(p.witch?'女巫':'村民')+'阵营')+'。');
+  log(g,p.name+' 出局'+(g.rules.silent?'':'，属于'+(p.witch?'女巫':'村民')+'阵营')+'。', '', displayEn(p)+" was eliminated"+(g.rules.silent?'':" on the "+(p.witch?"Witch":"Villager")+" team")+". ");
   checkWin(g);
   if(g.winner||!heirs.length) discard(g,...loot);
   else if(heirs.length===1) heirs[0].hand.push(...loot);
@@ -1525,7 +1961,7 @@ function* die(g,p,cause) {
     if(victims.some(t=>!t.witch)&&victims.some(t=>t.ids.includes(12))
       &&rest.every(t=>t.witch&&!t.ids.includes(12))) {
       const chooser=cause?.alive?cause:nextActor(g,p);
-      log(g,'情侣连死将决定胜负，由 '+chooser.name+' 决定谁先出局。');
+      log(g,'情侣连死将决定胜负，由 '+chooser.name+' 决定谁先出局。', '', "Linked deaths decide the game. "+displayEn(chooser)+" chooses who dies first.");
       const first=yield* one('deathOrder',chooser,victims.map(t=>({
         type:'first',target:t.id,result:t.ids.includes(12)?'村民':'女巫'
       })));
@@ -1538,14 +1974,14 @@ function* die(g,p,cause) {
   if(!g.winner&&below&&martha.alive&&!g.onTrial.has(martha.id)&&points(g,martha)>=limit(g,martha)) {
     const source=find(g,martha.lastRed);
     const judge=source?.alive&&source!==martha?source:nextActor(g,martha);
-    log(g,'裁缝的复制能力变化，现有指控已达到审判门槛。');
+    log(g,'裁缝的复制能力变化，现有指控已达到审判门槛。', '', "The Seamstress changed abilities. Existing charges now trigger a trial.");
     yield* trial(g,judge,martha,false);
   }
 }
 function* reveal(g,p,selection,cause,confess=false) {
   for(const i of [selection].flat()) {
     p.open[i]=true;
-    log(g,p.name+' 的 '+(i+1)+' 号身份是「'+CARDS[p.ids[i]][0]+'」。');
+    log(g,p.name+' 的 '+(i+1)+' 号身份是「'+CARDS[p.ids[i]][0]+'」。', '', displayEn(p)+"’s card "+(i+1)+" is "+term(CARDS[p.ids[i]][0])+".");
   }
   if(p.ids.some((id,i)=>id===12&&p.open[i])||!slots(p).length) yield* die(g,p,cause);
   if(g.small) checkWin(g);
@@ -1567,7 +2003,7 @@ function* chooseReveal(g,phase,actor,target) {
   return chosen.slot;
 }
 function* conspiracy(g,drawer) {
-  log(g,drawer.name+' 抽到传染。');
+  log(g,drawer.name+' 抽到传染。', '', displayEn(drawer)+" drew Conspiracy.");
   const cat=living(g).find(t=>t.gear.includes(15));
   if(cat&&skill(g,cat)!==7) {
     const slot=yield* chooseReveal(g,'cat',drawer,cat);
@@ -1601,17 +2037,19 @@ function* conspiracy(g,drawer) {
     p.ids[out]=n;
     if(n===12&&!p.witch&&!p.ghost) g.lastTurned=p.id;
     if(n===12) p.witch=true;
-    note(g,p,'传出'+CARDS[old][0]+'，从 '+(mixed?'混洗牌堆':from.name)+' 收到'+CARDS[n][0]+'（'+(out+1)+' 号位）');
+    note(g,p,'传出'+CARDS[old][0]+'，从 '+(mixed?'混洗牌堆':from.name)+' 收到'+CARDS[n][0]+'（'+(out+1)+' 号位）', "Passed "+term(CARDS[old][0])+". From "+(mixed?"the shuffled pile":displayEn(from))+" received "+term(CARDS[n][0])+" ("+(out+1)+")");
   }
-  log(g,(mixed?'混洗':'')+'传染完成，请重新查看自己的身份。');
+  log(g,(mixed?'混洗':'')+'传染完成，请重新查看自己的身份。', '', (mixed?"Shuffled ":'')+"Conspiracy finished. Check your trials again.");
   checkWin(g);
 }
-function note(g,p,text) {
+function note(g,p,text,en) {
   p.notes.unshift('第 '+g.day+' 天 · '+text);
   p.notes=p.notes.slice(0,12);
+  p.notesEn.unshift('Day '+g.day+' · '+en);
+  p.notesEn.length=p.notes.length;
 }
 function* night(g,drawer) {
-  log(g,'夜幕降临，女巫秘密选择目标。');
+  log(g,'夜幕降临，女巫秘密选择目标。', '', "Night falls. Witches choose secretly.");
   const target=yield* selectWitches(g,'night');
   const cop=actors(g).find(sheriff);
   let guard;
@@ -1620,7 +2058,7 @@ function* night(g,drawer) {
     if(g.small) options.push({type:'pass'});
     const a=yield* ask('guard',[cop],()=>options);
     guard=find(g,a[cop.id].target);
-    if(guard) log(g,'警长保护了 '+guard.name+'。');
+    if(guard) log(g,'警长保护了 '+guard.name+'。', '', "The Constable protected "+displayEn(guard)+". ");
   }
   const conf=yield* ask('confess',actors(g),p=>{
     const list=[{type:'pass'},...picks(p)];
@@ -1630,12 +2068,12 @@ function* night(g,drawer) {
   for(const p of actors(g)) {
     if(!p.alive) continue;
     if(conf[p.id].type==='flip') yield* reveal(g,p,conf[p.id].slot,p,true);
-    if(conf[p.id].type==='free') {p.uses[14]=1;log(g,p.name+' 使用总督特权自首。')}
+    if(conf[p.id].type==='free') {p.uses[14]=1;log(g,p.name+' 使用总督特权自首。', '', displayEn(p)+" confessed as Governor.")}
     if(g.winner) return;
   }
-  log(g,'女巫选择了 '+target.name+'。');
+  log(g,'女巫选择了 '+target.name+'。', '', "Witches chose "+displayEn(target)+". ");
   if(target.alive) {
-    if(target===guard||(conf[target.id]&&conf[target.id].type!=='pass')||target.gear.includes(8)) log(g,target.name+' 避过夜袭。');
+    if(target===guard||(conf[target.id]&&conf[target.id].type!=='pass')||target.gear.includes(8)) log(g,target.name+' 避过夜袭。', '', displayEn(target)+" survived the night.");
     else if(g.small) {
       const chooser=nextActor(g,target);
       const a=yield* one('wound',chooser,pairs(target),{target:target.id});
@@ -1654,7 +2092,7 @@ function* draw(g,p,num,regular=false,burn=false) {
     else if(n===-2) yield* night(g,p);
     else if(burn) {
       discard(g,n);
-      log(g,'查验弃牌 · '+CARDS[n][0]);
+      log(g,'查验弃牌 · '+CARDS[n][0], '', "Discarded after inspection · "+term(CARDS[n][0]));
     }
     else {
       p.hand.push(n);
@@ -1663,7 +2101,7 @@ function* draw(g,p,num,regular=false,burn=false) {
     if(n<0) discard(g,n);
     if(!g.deck.length) restock(g);
     if(regular&&i===1&&simple===2&&p.alive&&skill(g,p)===3) {
-      log(g,p.name+' 展示两张指控，再抽一张。');
+      log(g,p.name+' 展示两张指控，再抽一张。', '', displayEn(p)+" showed two Accusations and drew one more.");
       num++;
     }
   }
@@ -1671,11 +2109,11 @@ function* draw(g,p,num,regular=false,burn=false) {
 function* inspect(g,p,ghost) {
   const {slot}=yield* one('inspect',p,picks(ghost),{target:ghost.id});
   const n=ghost.ids[slot];
-  note(g,p,'查验 '+ghost.name+' 看到了「'+CARDS[n][0]+'」，其暗牌已洗混。');
+  note(g,p,'查验 '+ghost.name+' 看到了「'+CARDS[n][0]+'」，其暗牌已洗混。', "Inspected "+displayEn(ghost)+" and saw "+term(CARDS[n][0])+". Their hidden cards were shuffled.");
   const indexes=slots(ghost);
   const hidden=shuffle(indexes.map(i=>ghost.ids[i]));
   indexes.forEach((i,j)=>{ghost.ids[i]=hidden[j]});
-  log(g,p.name+' 查验了 '+ghost.name+'，暗牌已洗混，弃掉牌顶两张。');
+  log(g,p.name+' 查验了 '+ghost.name+'，暗牌已洗混，弃掉牌顶两张。', '', displayEn(p)+" inspected "+displayEn(ghost)+". Hidden cards shuffled and two discarded.");
   yield* draw(g,p,2,false,true);
 }
 function legal(g,p) {
@@ -1713,7 +2151,7 @@ function* trial(g,p,t,allowAbility=true) {
   }
 }
 function* resolveTrial(g,p,t,allowAbility) {
-  log(g,t.name+' 受到审判。');
+  log(g,t.name+' 受到审判。', '', displayEn(t)+" went to trial.");
   const job=skill(g,p);
   if(allowAbility&&(job===1||(job===0&&p.red.length))) {
     const a=yield* one('bonus',p,[job===1?{type:'bonus',num:2}:{type:'clear'},{type:'pass'}]);
@@ -1729,7 +2167,7 @@ function* resolveTrial(g,p,t,allowAbility) {
 function* play(g,p,a) {
   const n=take(p.hand,a.n),t=find(g,a.target),dest=find(g,a.to);
   g.played=true;
-  log(g,p.name+' 对 '+t.name+' 使用「'+CARDS[n][0]+'」'+(dest?'，移给 '+dest.name:'')+'。');
+  log(g,p.name+' 对 '+t.name+' 使用「'+CARDS[n][0]+'」'+(dest?'，移给 '+dest.name:'')+'。', '', displayEn(p)+" targeted "+displayEn(t)+" with "+term(CARDS[n][0])+""+(dest?" and moved it to "+displayEn(dest):'')+". ");
   let accused;
   if(n<=2||a.witness) {
     t.red.push(n);
@@ -1749,7 +2187,7 @@ function* play(g,p,a) {
       else for(let i=0;i<a.remove;i++) discard(g,take(t.red,0));
     }
     if(n===5||n===11) {
-      if(skill(g,t)===10) log(g,'乞丐免受纵火和抢劫。');
+      if(skill(g,t)===10) log(g,'乞丐免受纵火和抢劫。', '', "The Beggar is immune to Arson and Robbery.");
       else if(n===5) discard(g,...t.hand.splice(0));
       else dest.hand.push(...t.hand.splice(0));
     }
@@ -1758,7 +2196,7 @@ function* play(g,p,a) {
   const holder=dest||t;
   if(count(holder.gear,10)===2) {
     discard(g,take(holder.gear,10),take(holder.gear,10));
-    log(g,'两张情侣牌在同一人面前，一起弃掉。');
+    log(g,'两张情侣牌在同一人面前，一起弃掉。', '', "Both Matchmakers reached one player and were discarded.");
   }
   if(accused) {
     accused.lastRed=p.id;
@@ -1766,24 +2204,24 @@ function* play(g,p,a) {
   }
 }
 function* gameplay(g) {
-  log(g,'身份牌已秘密发放。按座位号递增顺序行动。');
-  if(g.small) log(g,'幽灵模式 · 幽灵没有回合，全部角色技能停用。');
+  log(g,'身份牌已秘密发放。按座位号递增顺序行动。', '', "Trials dealt. Play follows seat order.");
+  if(g.small) log(g,'幽灵模式 · 幽灵没有回合，全部角色技能停用。', '', "Ghost mode · Ghosts take no turns and all role abilities are off.");
   if(g.rules.basic) {
-    log(g,'基础版 · 本局不发公开角色牌，所有人都没有角色技能。');
+    log(g,'基础版 · 本局不发公开角色牌，所有人都没有角色技能。', '', "Basic · No public roles or role abilities.");
   } else {
     const selections=yield* ask('opening',actors(g),p=>p.choices.map(job=>({type:'job',job})));
     for(const t of actors(g)) t.job=selections[t.id].job;
   }
   let p=yield* selectWitches(g,'dawn');
   p.gear.push(15);
-  log(g,'黑猫来到 '+p.name+' 身旁。');
+  log(g,'黑猫来到 '+p.name+' 身旁。', '', "Black Cat went to "+displayEn(p)+".");
   if(p.ghost) p=nextActor(g,p);
-  log(g,p.name+' 先手。');
+  log(g,p.name+' 先手。', '', displayEn(p)+" starts.");
   while(!g.winner) {
     g.turn=p.id;
     g.played=false;
     g.turnDeadline=null;
-    if(p.skip) {p.skip--;discard(g,6);log(g,p.name+' 被拘留，跳过回合。')}
+    if(p.skip) {p.skip--;discard(g,6);log(g,p.name+' 被拘留，跳过回合。', '', displayEn(p)+" was put in Stocks and skips a turn.")}
     else while(p.alive&&!g.winner) {
       const a=yield* one('day',p,legal(g,p));
       if(a.type==='play') {
@@ -1795,10 +2233,10 @@ function* gameplay(g) {
         p.uses[12]=1;
         const order=yield* one('order',p,[{type:'order',deck:[...g.deck]}],{},60);
         g.deck=order.deck;
-        log(g,p.name+' 使用说书人的能力。');
+        log(g,p.name+' 使用说书人的能力。', '', displayEn(p)+" used the Storyteller ability.");
       }
       if(a.type==='draw'||a.type==='sort') {
-        log(g,p.name+' 选择抽牌。');
+        log(g,p.name+' 选择抽牌。', '', displayEn(p)+" chose to draw.");
         yield* draw(g,p,2,true);
       }
       if(a.type==='salvage') {
@@ -1811,7 +2249,7 @@ function* gameplay(g) {
           if(pick.type==='pass') break;
           p.hand.push(take(g.trash,pick.n));
         }
-        log(g,p.name+' 从弃牌堆取牌。');
+        log(g,p.name+' 从弃牌堆取牌。', '', displayEn(p)+" took from the discard pile.");
       }
       break;
     }
@@ -1829,14 +2267,14 @@ function act(g,p,a) {
       check(!p.last&&[...a.text.trim()].length<=3,'遗言仅限一次，最多三个字');
       p.last=true;
     } else check(['day','trial'].includes(g.phase),'仅限白天发言');
-    log(g,a.text.trim(),p.name+(p.alive?'':' · 遗言'));
+    log(g,a.text.trim(),p.name+(p.alive?'':' · 遗言'), a.text.trim(), displayEn(p)+(p.alive?'':" · Last words"));
     return;
   }
   check(a.serial===g.serial,'牌桌已更新，请重新操作');
   if(a.type==='timer') {
     check(g.phase==='day'&&!g.deadline&&p.alive);
     g.turnDeadline=g.deadline=Date.now()+30000;
-    log(g,p.name+' 翻转了沙漏。');
+    log(g,p.name+' 翻转了沙漏。', '', displayEn(p)+" started the hourglass.");
     return;
   }
   if(a.type==='swap') {
@@ -1876,7 +2314,7 @@ function view(g,p) {
   });
   return {...base,history:g.history,day:g.day,turn:g.turn,serial:g.serial,info:g.prompt?.info||{},
     remaining:g.deck.length,played:g.played,winner:g.winner,reason:g.reason,loser:g.loser,
-    hand:g.phase==='opening'?[]:p.hand,notes:p.notes,last:p.last,
+    hand:g.phase==='opening'?[]:p.hand,notes:p.notes,notesEn:p.notesEn,last:p.last,
     seconds:g.deadline?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
     actions:needs(g,p)?g.prompt.actions[p.id]:[]};
 }
@@ -1903,7 +2341,6 @@ function plan(g,p) {
   return {type:'answer',index:list.indexOf(option),serial:g.serial};
 }
 module.exports={start,reset,act,view,plan,check,needs,choose,expire};
-
 };
 modules["./rooms"] = function(require,module){
 'use strict';
@@ -1933,7 +2370,7 @@ function qr(url) {
   const size=q.getModuleCount()+8;
   let d='';
   q.modules.forEach((row,y)=>row.forEach((on,x)=>{if(on)d+='M'+(x+4)+' '+(y+4)+'h1v1h-1z'}));
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+d+'"/></svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="#0a1221" d="'+d+'"/></svg>';
 }
 function dispatch(a,port,ips) {
   check(a && typeof a==='object','请求无效');
@@ -2021,7 +2458,6 @@ function tick(now=Date.now()) {
   }
 }
 module.exports={rooms,dispatch,tick,qr};
-
 };
   const {rooms,dispatch,tick,qr}=load('./rooms');
   const table=()=>rooms.values().next().value;

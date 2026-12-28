@@ -1,4 +1,8 @@
 'use strict';
+// Preserve player-supplied names and chat. Translate only system events and bot labels.
+const dictionary=require('./public/en');
+const term=key=>Object.hasOwn(dictionary,key)?dictionary[key]:key;
+const displayEn=p=>(p.bot||p.ghost)?term(p.name):p.name;
 const {randomInt}=require('node:crypto');
 const {CARDS,JOBS}=require('./public/data');
 const choose=a=>a[randomInt(a.length)];
@@ -42,8 +46,8 @@ function points(g,p) {
   const value=skill(g,p)===2?1:3;
   return p.red.reduce((s,n)=>s+(n===0?1:n===1?value:7),0);
 }
-function log(g,text,author='') {
-  g.history.push({text,author,d:g.day});
+function log(g,text,author='',en,by=author) {
+  g.history.push({text,author,en,by,d:g.day});
   if(g.history.length>160) g.history.shift();
 }
 function discard(g,...cards) {
@@ -86,7 +90,7 @@ function start(g) {
   for(const p of g.players) {
     const choices=jobs.splice(0,!g.small&&n<=7?2:1);
     Object.assign(p,{ids:ids.splice(0,size),open:Array(size).fill(false),choices,job:choices[0]??null,
-      hand:deck.splice(0,3),gear:[],red:[],skip:0,alive:true,notes:[],allies:[],uses:{},last:false,lastRed:null});
+      hand:deck.splice(0,3),gear:[],red:[],skip:0,alive:true,notes:[],notesEn:[],allies:[],uses:{},last:false,lastRed:null});
     p.witch=p.ids.includes(12);
   }
   deck.push(-1);
@@ -106,7 +110,7 @@ function advance(g,answer) {
   // The hourglass belongs to this turn. Sub-prompts (e.g. a trial)
   // cannot erase it, nor can they force an answer to an unrelated question.
   g.deadline=g.phase==='day'?g.turnDeadline:value?.seconds?Date.now()+value.seconds*1000:null;
-  if(done) log(g,g.winner+'阵营获胜，身份全部公开。');
+  if(done) log(g,g.winner+'阵营获胜，身份全部公开。', '', term(g.winner)+" team wins. All trials revealed.");
 }
 function* ask(phase,players,choices,info={},seconds=0) {
   const actions={};
@@ -157,7 +161,7 @@ function duel(g) {
   }
   g.deck=g.deck.filter(n=>!banned(n));
   g.trash=g.trash.filter(n=>!banned(n));
-  log(g,'最终对决，移除全部蓝牌、抢劫和嫁祸。');
+  log(g,'最终对决，移除全部蓝牌、抢劫和嫁祸。', '', "Final duel. Blue cards, Robbery and Scapegoat removed.");
 }
 // Resolve one death, including inheritance. If this determines the winner
 // the second death of a linked pair must not overwrite that result.
@@ -168,7 +172,7 @@ function* removePlayer(g,p) {
   const loot=[...p.hand.splice(0),...p.gear.splice(0)];
   discard(g,...p.red.splice(0),...Array(p.skip).fill(6));
   p.skip=0;
-  log(g,p.name+' 出局'+(g.rules.silent?'':'，属于'+(p.witch?'女巫':'村民')+'阵营')+'。');
+  log(g,p.name+' 出局'+(g.rules.silent?'':'，属于'+(p.witch?'女巫':'村民')+'阵营')+'。', '', displayEn(p)+" was eliminated"+(g.rules.silent?'':" on the "+(p.witch?"Witch":"Villager")+" team")+". ");
   checkWin(g);
   if(g.winner||!heirs.length) discard(g,...loot);
   else if(heirs.length===1) heirs[0].hand.push(...loot);
@@ -192,7 +196,7 @@ function* die(g,p,cause) {
     if(victims.some(t=>!t.witch)&&victims.some(t=>t.ids.includes(12))
       &&rest.every(t=>t.witch&&!t.ids.includes(12))) {
       const chooser=cause?.alive?cause:nextActor(g,p);
-      log(g,'情侣连死将决定胜负，由 '+chooser.name+' 决定谁先出局。');
+      log(g,'情侣连死将决定胜负，由 '+chooser.name+' 决定谁先出局。', '', "Linked deaths decide the game. "+displayEn(chooser)+" chooses who dies first.");
       const first=yield* one('deathOrder',chooser,victims.map(t=>({
         type:'first',target:t.id,result:t.ids.includes(12)?'村民':'女巫'
       })));
@@ -205,14 +209,14 @@ function* die(g,p,cause) {
   if(!g.winner&&below&&martha.alive&&!g.onTrial.has(martha.id)&&points(g,martha)>=limit(g,martha)) {
     const source=find(g,martha.lastRed);
     const judge=source?.alive&&source!==martha?source:nextActor(g,martha);
-    log(g,'裁缝的复制能力变化，现有指控已达到审判门槛。');
+    log(g,'裁缝的复制能力变化，现有指控已达到审判门槛。', '', "The Seamstress changed abilities. Existing charges now trigger a trial.");
     yield* trial(g,judge,martha,false);
   }
 }
 function* reveal(g,p,selection,cause,confess=false) {
   for(const i of [selection].flat()) {
     p.open[i]=true;
-    log(g,p.name+' 的 '+(i+1)+' 号身份是「'+CARDS[p.ids[i]][0]+'」。');
+    log(g,p.name+' 的 '+(i+1)+' 号身份是「'+CARDS[p.ids[i]][0]+'」。', '', displayEn(p)+"’s card "+(i+1)+" is "+term(CARDS[p.ids[i]][0])+".");
   }
   if(p.ids.some((id,i)=>id===12&&p.open[i])||!slots(p).length) yield* die(g,p,cause);
   if(g.small) checkWin(g);
@@ -234,7 +238,7 @@ function* chooseReveal(g,phase,actor,target) {
   return chosen.slot;
 }
 function* conspiracy(g,drawer) {
-  log(g,drawer.name+' 抽到传染。');
+  log(g,drawer.name+' 抽到传染。', '', displayEn(drawer)+" drew Conspiracy.");
   const cat=living(g).find(t=>t.gear.includes(15));
   if(cat&&skill(g,cat)!==7) {
     const slot=yield* chooseReveal(g,'cat',drawer,cat);
@@ -268,17 +272,19 @@ function* conspiracy(g,drawer) {
     p.ids[out]=n;
     if(n===12&&!p.witch&&!p.ghost) g.lastTurned=p.id;
     if(n===12) p.witch=true;
-    note(g,p,'传出'+CARDS[old][0]+'，从 '+(mixed?'混洗牌堆':from.name)+' 收到'+CARDS[n][0]+'（'+(out+1)+' 号位）');
+    note(g,p,'传出'+CARDS[old][0]+'，从 '+(mixed?'混洗牌堆':from.name)+' 收到'+CARDS[n][0]+'（'+(out+1)+' 号位）', "Passed "+term(CARDS[old][0])+". From "+(mixed?"the shuffled pile":displayEn(from))+" received "+term(CARDS[n][0])+" ("+(out+1)+")");
   }
-  log(g,(mixed?'混洗':'')+'传染完成，请重新查看自己的身份。');
+  log(g,(mixed?'混洗':'')+'传染完成，请重新查看自己的身份。', '', (mixed?"Shuffled ":'')+"Conspiracy finished. Check your trials again.");
   checkWin(g);
 }
-function note(g,p,text) {
+function note(g,p,text,en) {
   p.notes.unshift('第 '+g.day+' 天 · '+text);
   p.notes=p.notes.slice(0,12);
+  p.notesEn.unshift('Day '+g.day+' · '+en);
+  p.notesEn.length=p.notes.length;
 }
 function* night(g,drawer) {
-  log(g,'夜幕降临，女巫秘密选择目标。');
+  log(g,'夜幕降临，女巫秘密选择目标。', '', "Night falls. Witches choose secretly.");
   const target=yield* selectWitches(g,'night');
   const cop=actors(g).find(sheriff);
   let guard;
@@ -287,7 +293,7 @@ function* night(g,drawer) {
     if(g.small) options.push({type:'pass'});
     const a=yield* ask('guard',[cop],()=>options);
     guard=find(g,a[cop.id].target);
-    if(guard) log(g,'警长保护了 '+guard.name+'。');
+    if(guard) log(g,'警长保护了 '+guard.name+'。', '', "The Constable protected "+displayEn(guard)+". ");
   }
   const conf=yield* ask('confess',actors(g),p=>{
     const list=[{type:'pass'},...picks(p)];
@@ -297,12 +303,12 @@ function* night(g,drawer) {
   for(const p of actors(g)) {
     if(!p.alive) continue;
     if(conf[p.id].type==='flip') yield* reveal(g,p,conf[p.id].slot,p,true);
-    if(conf[p.id].type==='free') {p.uses[14]=1;log(g,p.name+' 使用总督特权自首。')}
+    if(conf[p.id].type==='free') {p.uses[14]=1;log(g,p.name+' 使用总督特权自首。', '', displayEn(p)+" confessed as Governor.")}
     if(g.winner) return;
   }
-  log(g,'女巫选择了 '+target.name+'。');
+  log(g,'女巫选择了 '+target.name+'。', '', "Witches chose "+displayEn(target)+". ");
   if(target.alive) {
-    if(target===guard||(conf[target.id]&&conf[target.id].type!=='pass')||target.gear.includes(8)) log(g,target.name+' 避过夜袭。');
+    if(target===guard||(conf[target.id]&&conf[target.id].type!=='pass')||target.gear.includes(8)) log(g,target.name+' 避过夜袭。', '', displayEn(target)+" survived the night.");
     else if(g.small) {
       const chooser=nextActor(g,target);
       const a=yield* one('wound',chooser,pairs(target),{target:target.id});
@@ -321,7 +327,7 @@ function* draw(g,p,num,regular=false,burn=false) {
     else if(n===-2) yield* night(g,p);
     else if(burn) {
       discard(g,n);
-      log(g,'查验弃牌 · '+CARDS[n][0]);
+      log(g,'查验弃牌 · '+CARDS[n][0], '', "Discarded after inspection · "+term(CARDS[n][0]));
     }
     else {
       p.hand.push(n);
@@ -330,7 +336,7 @@ function* draw(g,p,num,regular=false,burn=false) {
     if(n<0) discard(g,n);
     if(!g.deck.length) restock(g);
     if(regular&&i===1&&simple===2&&p.alive&&skill(g,p)===3) {
-      log(g,p.name+' 展示两张指控，再抽一张。');
+      log(g,p.name+' 展示两张指控，再抽一张。', '', displayEn(p)+" showed two Accusations and drew one more.");
       num++;
     }
   }
@@ -338,11 +344,11 @@ function* draw(g,p,num,regular=false,burn=false) {
 function* inspect(g,p,ghost) {
   const {slot}=yield* one('inspect',p,picks(ghost),{target:ghost.id});
   const n=ghost.ids[slot];
-  note(g,p,'查验 '+ghost.name+' 看到了「'+CARDS[n][0]+'」，其暗牌已洗混。');
+  note(g,p,'查验 '+ghost.name+' 看到了「'+CARDS[n][0]+'」，其暗牌已洗混。', "Inspected "+displayEn(ghost)+" and saw "+term(CARDS[n][0])+". Their hidden cards were shuffled.");
   const indexes=slots(ghost);
   const hidden=shuffle(indexes.map(i=>ghost.ids[i]));
   indexes.forEach((i,j)=>{ghost.ids[i]=hidden[j]});
-  log(g,p.name+' 查验了 '+ghost.name+'，暗牌已洗混，弃掉牌顶两张。');
+  log(g,p.name+' 查验了 '+ghost.name+'，暗牌已洗混，弃掉牌顶两张。', '', displayEn(p)+" inspected "+displayEn(ghost)+". Hidden cards shuffled and two discarded.");
   yield* draw(g,p,2,false,true);
 }
 function legal(g,p) {
@@ -380,7 +386,7 @@ function* trial(g,p,t,allowAbility=true) {
   }
 }
 function* resolveTrial(g,p,t,allowAbility) {
-  log(g,t.name+' 受到审判。');
+  log(g,t.name+' 受到审判。', '', displayEn(t)+" went to trial.");
   const job=skill(g,p);
   if(allowAbility&&(job===1||(job===0&&p.red.length))) {
     const a=yield* one('bonus',p,[job===1?{type:'bonus',num:2}:{type:'clear'},{type:'pass'}]);
@@ -396,7 +402,7 @@ function* resolveTrial(g,p,t,allowAbility) {
 function* play(g,p,a) {
   const n=take(p.hand,a.n),t=find(g,a.target),dest=find(g,a.to);
   g.played=true;
-  log(g,p.name+' 对 '+t.name+' 使用「'+CARDS[n][0]+'」'+(dest?'，移给 '+dest.name:'')+'。');
+  log(g,p.name+' 对 '+t.name+' 使用「'+CARDS[n][0]+'」'+(dest?'，移给 '+dest.name:'')+'。', '', displayEn(p)+" targeted "+displayEn(t)+" with "+term(CARDS[n][0])+""+(dest?" and moved it to "+displayEn(dest):'')+". ");
   let accused;
   if(n<=2||a.witness) {
     t.red.push(n);
@@ -416,7 +422,7 @@ function* play(g,p,a) {
       else for(let i=0;i<a.remove;i++) discard(g,take(t.red,0));
     }
     if(n===5||n===11) {
-      if(skill(g,t)===10) log(g,'乞丐免受纵火和抢劫。');
+      if(skill(g,t)===10) log(g,'乞丐免受纵火和抢劫。', '', "The Beggar is immune to Arson and Robbery.");
       else if(n===5) discard(g,...t.hand.splice(0));
       else dest.hand.push(...t.hand.splice(0));
     }
@@ -425,7 +431,7 @@ function* play(g,p,a) {
   const holder=dest||t;
   if(count(holder.gear,10)===2) {
     discard(g,take(holder.gear,10),take(holder.gear,10));
-    log(g,'两张情侣牌在同一人面前，一起弃掉。');
+    log(g,'两张情侣牌在同一人面前，一起弃掉。', '', "Both Matchmakers reached one player and were discarded.");
   }
   if(accused) {
     accused.lastRed=p.id;
@@ -433,24 +439,24 @@ function* play(g,p,a) {
   }
 }
 function* gameplay(g) {
-  log(g,'身份牌已秘密发放。按座位号递增顺序行动。');
-  if(g.small) log(g,'幽灵模式 · 幽灵没有回合，全部角色技能停用。');
+  log(g,'身份牌已秘密发放。按座位号递增顺序行动。', '', "Trials dealt. Play follows seat order.");
+  if(g.small) log(g,'幽灵模式 · 幽灵没有回合，全部角色技能停用。', '', "Ghost mode · Ghosts take no turns and all role abilities are off.");
   if(g.rules.basic) {
-    log(g,'基础版 · 本局不发公开角色牌，所有人都没有角色技能。');
+    log(g,'基础版 · 本局不发公开角色牌，所有人都没有角色技能。', '', "Basic · No public roles or role abilities.");
   } else {
     const selections=yield* ask('opening',actors(g),p=>p.choices.map(job=>({type:'job',job})));
     for(const t of actors(g)) t.job=selections[t.id].job;
   }
   let p=yield* selectWitches(g,'dawn');
   p.gear.push(15);
-  log(g,'黑猫来到 '+p.name+' 身旁。');
+  log(g,'黑猫来到 '+p.name+' 身旁。', '', "Black Cat went to "+displayEn(p)+".");
   if(p.ghost) p=nextActor(g,p);
-  log(g,p.name+' 先手。');
+  log(g,p.name+' 先手。', '', displayEn(p)+" starts.");
   while(!g.winner) {
     g.turn=p.id;
     g.played=false;
     g.turnDeadline=null;
-    if(p.skip) {p.skip--;discard(g,6);log(g,p.name+' 被拘留，跳过回合。')}
+    if(p.skip) {p.skip--;discard(g,6);log(g,p.name+' 被拘留，跳过回合。', '', displayEn(p)+" was put in Stocks and skips a turn.")}
     else while(p.alive&&!g.winner) {
       const a=yield* one('day',p,legal(g,p));
       if(a.type==='play') {
@@ -462,10 +468,10 @@ function* gameplay(g) {
         p.uses[12]=1;
         const order=yield* one('order',p,[{type:'order',deck:[...g.deck]}],{},60);
         g.deck=order.deck;
-        log(g,p.name+' 使用说书人的能力。');
+        log(g,p.name+' 使用说书人的能力。', '', displayEn(p)+" used the Storyteller ability.");
       }
       if(a.type==='draw'||a.type==='sort') {
-        log(g,p.name+' 选择抽牌。');
+        log(g,p.name+' 选择抽牌。', '', displayEn(p)+" chose to draw.");
         yield* draw(g,p,2,true);
       }
       if(a.type==='salvage') {
@@ -478,7 +484,7 @@ function* gameplay(g) {
           if(pick.type==='pass') break;
           p.hand.push(take(g.trash,pick.n));
         }
-        log(g,p.name+' 从弃牌堆取牌。');
+        log(g,p.name+' 从弃牌堆取牌。', '', displayEn(p)+" took from the discard pile.");
       }
       break;
     }
@@ -496,14 +502,14 @@ function act(g,p,a) {
       check(!p.last&&[...a.text.trim()].length<=3,'遗言仅限一次，最多三个字');
       p.last=true;
     } else check(['day','trial'].includes(g.phase),'仅限白天发言');
-    log(g,a.text.trim(),p.name+(p.alive?'':' · 遗言'));
+    log(g,a.text.trim(),p.name+(p.alive?'':' · 遗言'), a.text.trim(), displayEn(p)+(p.alive?'':" · Last words"));
     return;
   }
   check(a.serial===g.serial,'牌桌已更新，请重新操作');
   if(a.type==='timer') {
     check(g.phase==='day'&&!g.deadline&&p.alive);
     g.turnDeadline=g.deadline=Date.now()+30000;
-    log(g,p.name+' 翻转了沙漏。');
+    log(g,p.name+' 翻转了沙漏。', '', displayEn(p)+" started the hourglass.");
     return;
   }
   if(a.type==='swap') {
@@ -543,7 +549,7 @@ function view(g,p) {
   });
   return {...base,history:g.history,day:g.day,turn:g.turn,serial:g.serial,info:g.prompt?.info||{},
     remaining:g.deck.length,played:g.played,winner:g.winner,reason:g.reason,loser:g.loser,
-    hand:g.phase==='opening'?[]:p.hand,notes:p.notes,last:p.last,
+    hand:g.phase==='opening'?[]:p.hand,notes:p.notes,notesEn:p.notesEn,last:p.last,
     seconds:g.deadline?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
     actions:needs(g,p)?g.prompt.actions[p.id]:[]};
 }

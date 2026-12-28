@@ -175,9 +175,10 @@ def main():
     server.opened = threading.Event()
     server.relay = Relay()
     url = "http://127.0.0.1:%d/" % server.server_port
-    print("女巫镇 · 开房手机请保持此应用在前台，勿锁屏。", flush=True)
-    print("本机牌桌", url, flush=True)
-    print("本机开热点时，朋友也可用 Safari 打开 http://路由器地址:%d/，再输入房号。" % server.server_port, flush=True)
+    zh = (os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG", "")).lower().startswith("zh")
+    print("女巫镇 · 开房手机请保持此应用在前台，勿锁屏。" if zh else "Salem 1692 · Keep the host app in the foreground and the phone unlocked.", flush=True)
+    print("本机牌桌" if zh else "Host", url, flush=True)
+    print(("本机开热点时，朋友也可用 Safari 打开 http://路由器地址:%d/，再输入房号。" if zh else "On your hotspot, guests can open http://ROUTER_IP:%d/ in Safari and enter the room code.") % server.server_port, flush=True)
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
     try:
@@ -203,11 +204,11 @@ def main():
                 else:
                     os.environ["BROWSER"] = previous
             if not server.relay.ready.wait(6):
-                print("如未显示牌桌，请更新 a-Shell mini，按 Ctrl+C 后重新运行。", flush=True)
+                print("如未显示牌桌，请更新 a-Shell mini，按 Ctrl+C 后重新运行。" if zh else "If the table does not open, update a-Shell mini, press Ctrl+C and try again.", flush=True)
         while worker.is_alive():
             time.sleep(0.5)
     except KeyboardInterrupt:
-        print("牌桌已关闭。")
+        print("牌桌已关闭。" if zh else "Table closed.")
     finally:
         server.shutdown()
         server.server_close()

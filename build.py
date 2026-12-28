@@ -1,63 +1,81 @@
-"""Rebuild the static Pages files and all three downloads. No external packages."""
+"""Build Pages and the three downloads from the same sources, with only Python."""
 import base64
 import json
-import sys
-import subprocess
-import tempfile
+import re
 import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 from iphone.bundle import bundle
-root=Path(__file__).resolve().parent
-web=root/'web'
-public=root/'public'
-out=root/'downloads'
+
+root = Path(__file__).resolve().parent
+public, web, out = (root / name for name in ('public','web','downloads'))
 out.mkdir(exist_ok=True)
+package = json.loads((root / 'package.json').read_text(encoding='utf8'))
+game, version = package['game'], package['version']
 
-def read(p):
-    return p.read_text(encoding='utf-8')
+def read(path):
+    return (root / path).read_text(encoding='utf8')
 
-def write(p,s):
-    p.write_text(s,encoding='utf-8')
-
-def data(path,mime):
-    return 'data:'+mime+';base64,'+base64.b64encode(path.read_bytes()).decode()
+def write(path, content):
+    (root / path).write_text(content, encoding='utf8')
 
 def script(src):
-    return '<script>'+src.replace('</script','<\\/script')+'</script>'
+    return '<script>' + src.replace('</script', '<\\/script') + '</script>'
 
-engine=bundle(web/'engine.template.js')
-write(web/'engine.js',engine)
-source=read(public/'index.html')
-before=source.split('<link rel="stylesheet"')[0]
-before+='<meta name="apple-mobile-web-app-capable" content="yes">\n'
-before+='<meta name="description" content="女巫镇 · 2–12 人手机推理桌游。四位房间号、扫码入座，支持基础版、角色版与离线试玩。">\n'
-after='</head>'+source.split('</head>')[1]
-version=json.loads(read(root/'package.json'))['version']
-tags=f'<link rel="stylesheet" href="public/style.css?v={version}">\n<link rel="icon" href="public/moon.svg">\n'
-for path in ['public/data.js','web/mqtt.min.js','web/crypto.js','web/engine.js','web/online.js','public/app.js','web/install.js']:
-    tags+=f'<script defer src="{path}?v={version}"></script>\n'
-write(root/'index.html',before+tags+after)
+def inline_style():
+    css = '\n'.join(map(read, styles))
+    for path in (public / 'art').iterdir():
+        mime = {'.webp':'image/webp','.woff':'font/woff','.svg':'image/svg+xml'}.get(path.suffix)
+        if mime:
+            data = base64.b64encode(path.read_bytes()).decode()
+            css = css.replace('url(art/'+path.name+')','url(data:'+mime+';base64,'+data+')')
+    return css
 
-css=read(public/'style.css')
-for name,mime in [('title.woff','font/woff'),('deck.webp','image/webp'),('town.webp','image/webp')]:
-    css=css.replace('url(art/'+name+')','url('+data(public/'art'/name,mime)+')')
-body=before+'<meta name="offline" content="true"><style>'+css+'</style>'+after
-js=''.join(script(s) for s in [read(public/'data.js'),engine,read(web/'online.js'),read(public/'app.js')])
-licenses=read(root/'vendor/QRCode/LICENSE')+'\n'+read(root/'vendor/OFL.txt')
-write(out/'salem.html',body.replace('</body>',js+'\n<!--'+licenses.replace('--','- -')+'-->\n</body>'))
+# Synchronize the in-app download links and the localized guides.
+config = read('public/config.js')
+if f'"id": "{game}"' not in config:
+    raise ValueError("The game id in public/config.js must match package.json")
+write('public/config.js', re.sub(r'"version": "[^"]+"', f'"version": "{version}"', config, count=1))
+for guide in ['README.md', 'README.zh-CN.md', 'IPHONE.md', 'LAN.md']:
+    write(guide, re.sub(r'(\.zip\?v=)[\w.-]+', lambda m: m[1]+version, read(guide)))
 
-with ZipFile(out/'salem-offline.zip','w',ZIP_DEFLATED) as archive:
-    archive.write(out/'salem.html','salem.html')
+write('web/engine.js', bundle(web / 'engine.template.js'))
+source = read('public/index.html')
+before = source.split('<link rel="stylesheet"')[0]
+before += '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+before += '<meta name="description" content="'+package['description']+'">\n'
+after = '</head>' + source.split('</head>')[1]
+styles = ['public/style.css','public/table.css']
+ui = ['public/config.js','public/en.js','public/data.js','public/table.js']
+scripts = ui+['web/mqtt.min.js','web/crypto.js','web/engine.js','web/online.js','public/app.js','web/install.js']
+icon = 'public/'+package['icon']
+tags = ''.join(f'<link rel="stylesheet" href="{path}?v={version}">\n' for path in styles)
+tags += f'<link rel="icon" href="{icon}">\n'
+tags += ''.join(f'<script defer src="{path}?v={version}"></script>\n' for path in scripts)
+write('index.html',before+tags+after)
 
+# Keep each service worker in its own site scope. No room URLs in the cache.
+assets = ['./','./index.html']+['./'+name for name in styles+scripts+[icon]]
+assets += ['./public/art/'+path.name for path in sorted((public/'art').iterdir()) if path.is_file()]
+write('sw.js',f"const version='{game}-static-{version}';\nconst files="+json.dumps(assets,indent=2)+';\n'+read('web/cache.template.js'))
+
+body = before+'<meta name="offline" content="true"><style>'+inline_style()+'</style>'+after
+js = ''.join(script(read(path)) for path in ui+['web/engine.js','web/online.js','public/app.js'])
+licenses = read('vendor/QRCode/LICENSE')+'\n'+read('vendor/OFL.txt')
+offline = out / (game+'.html')
+write(offline,body.replace('</body>',js+'\n<!--'+licenses.replace('--','- -')+'-->\n</body>'))
+with ZipFile(out/(game+'-offline.zip'),'w',ZIP_DEFLATED) as archive:
+    archive.write(offline,offline.name)
 with tempfile.TemporaryDirectory() as tmp:
-    subprocess.run([sys.executable, str(root/'iphone/build.py'),tmp],check=True)
-    shutil.copyfile(Path(tmp)/'salem.zip',out/'salem.zip')
-
-with ZipFile(out/'salem-lan.zip','w',ZIP_DEFLATED) as archive:
-    for f in ['game.js','rooms.js','server.js','start.bat','start.command','package.json','RULES.md','LAN.md']:
-        archive.write(root/f,'salem/'+f)
+    subprocess.run([sys.executable,str(root/'iphone/build.py'),tmp],check=True)
+    shutil.copyfile(Path(tmp)/(game+'.zip'),out/(game+'.zip'))
+with ZipFile(out/(game+'-lan.zip'),'w',ZIP_DEFLATED) as archive:
+    for f in ['game.js','rooms.js','server.js','start.bat','start.command','package.json','RULES.md','LAN.md','NOTICE.md']:
+        archive.write(root/f,game+'/'+f)
     for folder in [public,root/'vendor']:
         for f in sorted(folder.rglob('*')):
             if f.is_file():
-                archive.write(f,'salem/'+f.relative_to(root).as_posix())
+                archive.write(f,game+'/'+f.relative_to(root).as_posix())

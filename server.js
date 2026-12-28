@@ -36,10 +36,11 @@ const server=http.createServer(async (req,res)=>{
   });
 });
 if(require.main===module) {
-  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'端口占用，请修改 PORT 变量或关闭重复的启动窗口。':e);process.exitCode=1});
+  const zh=/^zh(?:[-_.]|$)/i.test(process.env.LC_ALL||process.env.LC_MESSAGES||process.env.LANG||'');
+  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?(zh?'端口占用，请修改 PORT 变量或关闭重复的启动窗口。':'Port in use. Change PORT or close the other server.'):e);process.exitCode=1});
   server.listen(PORT,'0.0.0.0',()=>{
-    console.log('\n  女巫镇 · 保持此窗口开启\n  本机打开 http://localhost:'+PORT+'\n');
-    ips().forEach(ip=>console.log('  同一局域网打开 http://'+ip+':'+PORT));
+    console.log((zh?'\n  女巫镇 · 保持此窗口开启\n  本机打开 ':'\n  Salem 1692 · Leave this window open\n  Host ')+ 'http://localhost:'+PORT+'\n');
+    ips().forEach(ip=>console.log((zh?'  同一局域网打开 ':'  LAN ')+ 'http://'+ip+':'+PORT));
     setInterval(tick,300).unref();
   });
 }

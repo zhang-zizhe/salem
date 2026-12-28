@@ -7,7 +7,7 @@
 ## 房主首次准备
 
 1. 在 App Store 安装免费应用 [a-Shell mini](https://apps.apple.com/cn/app/a-shell-mini/id1543537943)，打开一次，方便在「文件」里找到它的目录。建议使用较新的 iOS 版本。
-2. 下载 [手机开房包 salem.zip](https://zizhe.io/salem/downloads/salem.zip?v=1.5.1)，选择「存储到文件」。打开「文件」，找到下载的压缩包，轻点一次解压。找到其中的 `salem.py`。
+2. 下载 [手机开房包 salem.zip](https://zizhe.io/salem/downloads/salem.zip?v=2.0.0)，选择「存储到文件」。打开「文件」，找到下载的压缩包，轻点一次解压。找到其中的 `salem.py`。
 3. 长按 `salem.py`，选「移动」→「浏览」→「我的 iPhone」→「a-Shell mini」→「移动」。把文件直接放在这里。若你直接下载了 `salem.py`，只做这一步即可。
 4. 打开 a-Shell mini，将下面一整行粘贴到输入位置，按回车。
 

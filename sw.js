@@ -1,8 +1,24 @@
-// Only cache the static game files. Never cache room parameters or MQTT data.
-const version='salem-static-1.5.1';
-const files=['./','./index.html','./public/style.css','./public/moon.svg','./public/data.js',
-  './public/art/town.webp','./public/art/title.woff','./public/art/deck.webp',
-  './web/mqtt.min.js','./web/crypto.js','./web/engine.js','./web/online.js','./web/install.js','./public/app.js'];
+const version='salem-static-2.0.0';
+const files=[
+  "./",
+  "./index.html",
+  "./public/style.css",
+  "./public/table.css",
+  "./public/config.js",
+  "./public/en.js",
+  "./public/data.js",
+  "./public/table.js",
+  "./web/mqtt.min.js",
+  "./web/crypto.js",
+  "./web/engine.js",
+  "./web/online.js",
+  "./public/app.js",
+  "./web/install.js",
+  "./public/moon.svg",
+  "./public/art/deck.webp",
+  "./public/art/title.woff",
+  "./public/art/town.webp"
+];
 const urls=files.map(f=>new URL(f,self.registration.scope).href);
 async function refresh(cache,url) {
   const source=new URL(url);

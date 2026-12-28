@@ -1,7 +1,16 @@
 {
-  "name": "witch-town-lan",
-  "version": "1.5.1",
+  "name": "salem-lan",
+  "version": "2.0.0",
   "private": true,
-  "scripts": {"start": "node server.js","test":"node --test","build":"python3 build.py"},
-  "engines":{"node": ">=18"}
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "build": "python3 build.py"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "game": "salem",
+  "icon": "moon.svg",
+  "description": "Salem 1692 · 2–12 players · English / 中文 · Online, iPhone LAN, desktop LAN and offline practice."
 }
