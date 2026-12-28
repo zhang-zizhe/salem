@@ -1,13 +1,13 @@
 # 女巫镇 · iPhone 局域网开房
 
-所有手机都有网络时，直接在 Safari 打开 [网页版](https://zhang-zizhe.github.io/salem/)，房主创建房间，其他人扫码加入。以下步骤用于没有互联网的聚会。
+所有手机都有网络时，直接在 Safari 打开 [网页版](https://zizhe.io/salem/)，房主创建房间，其他人扫码加入。以下步骤用于没有互联网的聚会。
 
 选一台电量充足、愿意一直保持游戏页面的 iPhone 开房。这台手机也能正常玩。所有人连接同一个允许设备互访的 Wi-Fi，推荐家用路由器。安装好应用、保存好游戏后，对局不依赖互联网。仅在信任的局域网内使用。
 
 ## 房主首次准备
 
 1. 在 App Store 安装免费应用 [a-Shell mini](https://apps.apple.com/cn/app/a-shell-mini/id1543537943)，打开一次，方便在「文件」里找到它的目录。建议使用较新的 iOS 版本。
-2. 下载 [手机开房包 salem.zip](https://zhang-zizhe.github.io/salem/downloads/salem.zip)，选择「存储到文件」。打开「文件」，找到下载的压缩包，轻点一次解压。找到其中的 `salem.py`。
+2. 下载 [手机开房包 salem.zip](https://zizhe.io/salem/downloads/salem.zip)，选择「存储到文件」。打开「文件」，找到下载的压缩包，轻点一次解压。找到其中的 `salem.py`。
 3. 长按 `salem.py`，选「移动」→「浏览」→「我的 iPhone」→「a-Shell mini」→「移动」。把文件直接放在这里。若你直接下载了 `salem.py`，只做这一步即可。
 4. 打开 a-Shell mini，将下面一整行粘贴到输入位置，按回车。
 

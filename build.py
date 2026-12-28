@@ -45,6 +45,9 @@ js=''.join(script(s) for s in [read(public/'data.js'),engine,read(web/'online.js
 licenses=read(root/'vendor/QRCode/LICENSE')+'\n'+read(root/'vendor/OFL.txt')
 write(out/'salem.html',body.replace('</body>',js+'\n<!--'+licenses.replace('--','- -')+'-->\n</body>'))
 
+with ZipFile(out/'salem-offline.zip','w',ZIP_DEFLATED) as archive:
+    archive.write(out/'salem.html','salem.html')
+
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, str(root/'iphone/build.py'),tmp],check=True)
     shutil.copyfile(Path(tmp)/'salem.zip',out/'salem.zip')

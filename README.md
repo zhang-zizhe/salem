@@ -1,6 +1,6 @@
 # 女巫镇 · Salem 1692
 
-[打开网页版](https://zhang-zizhe.github.io/salem/)　·　[游戏规则](RULES.md)　·　[下载 iPhone 开房包](https://zhang-zizhe.github.io/salem/downloads/salem.zip)　·　[下载电脑开房包](https://zhang-zizhe.github.io/salem/downloads/salem-lan.zip)　·　[下载单机 HTML](https://zhang-zizhe.github.io/salem/downloads/salem.html)
+[打开网页版](https://zizhe.io/salem/)　·　[游戏规则](RULES.md)　·　[下载 iPhone 开房包](https://zizhe.io/salem/downloads/salem.zip)　·　[下载电脑开房包](https://zizhe.io/salem/downloads/salem-lan.zip)　·　[下载单机版](https://zizhe.io/salem/downloads/salem-offline.zip)　·　[直接打开单机网页](https://zizhe.io/salem/downloads/salem.html)
 
 2–12 人中文聚会桌游。每个人用自己的手机查看身份和手牌，面对面讨论，由游戏自动处理出牌、审判、传染、夜袭和胜负。
 
@@ -11,7 +11,7 @@
 | 手机都能上网 | 用 Safari 打开网页版，房主点「创建房间」，其他人扫码、点邀请链接或在同一线路输入四位房号。无需注册和安装。 |
 | 只有 Wi-Fi，所有人用 iPhone | 房主下载 iPhone 开房包，按 [iPhone 说明](IPHONE.md) 用 a-Shell mini 运行。其他人扫码加入。 |
 | 只有 Wi-Fi，有电脑 | 下载电脑开房包，按 [电脑说明](LAN.md) 运行，手机扫电脑上的二维码。 |
-| 一个人先试试 | 网页点「本机试玩」自动加入三名电脑玩家，人数可以调整。也可以把单机 HTML 保存到电脑后直接打开。 |
+| 一个人先试试 | 网页点「本机试玩」自动加入三名电脑玩家，人数可以调整。也可以下载单机 ZIP，解压后直接打开 salem.html。 |
 
 **房主开局前可以选择基础版或角色版。** 基础版保留女巫、警长、村民身份，跳过公开角色和技能。角色版有 15 个公开角色。2–3 席自动补幽灵，4–12 席为标准局。进阶规则在标准局单独开关。
 

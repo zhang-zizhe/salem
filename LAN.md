@@ -1,8 +1,8 @@
 # 女巫镇 · 局域网版
 
-2–12 人。第 5 次印刷规则，版本 1.4.0。页面、字体、插画、二维码均在本机提供。游戏可以在没有互联网的局域网里运行。
+2–12 人。第 5 次印刷规则，版本 1.4.1。页面、字体、插画、二维码均在本机提供。游戏可以在没有互联网的局域网里运行。
 
-**全员 iPhone** 可以直接使用 [网页版](https://zhang-zizhe.github.io/salem/)。无互联网时，可另下载 [iPhone 开房包](https://zhang-zizhe.github.io/salem/downloads/salem.zip)，按 [iPhone 联机步骤](https://github.com/zhang-zizhe/salem/blob/main/IPHONE.md) 操作。
+**全员 iPhone** 可以直接使用 [网页版](https://zizhe.io/salem/)。无互联网时，可另下载 [iPhone 开房包](https://zizhe.io/salem/downloads/salem.zip)，按 [iPhone 联机步骤](https://github.com/zhang-zizhe/salem/blob/main/IPHONE.md) 操作。
 
 **不想用角色时**，房主在等候房间点「基础版」再开局。全桌跳过公开角色和技能，保留女巫、警长、村民身份，直接进入黎明。新房间默认「角色版」。回到同一房间会保留上局选择，可在开局前切换。两版都支持以下人数和模式。
 
