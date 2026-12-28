@@ -1,0 +1,7 @@
+{
+  "name": "witch-town-lan",
+  "version": "1.4.0",
+  "private": true,
+  "scripts": {"start": "node server.js","test":"node --test","build":"python3 build.py"},
+  "engines":{"node": ">=18"}
+}
