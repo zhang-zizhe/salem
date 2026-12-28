@@ -34,7 +34,7 @@ before+='<meta name="description" content="女巫镇 · 2–12 人手机推理�
 after='</head>'+source.split('</head>')[1]
 tags='<link rel="stylesheet" href="public/style.css">\n<link rel="icon" href="public/moon.svg">\n'
 for path in ['public/data.js','web/mqtt.min.js','web/crypto.js','web/engine.js','web/online.js','public/app.js','web/install.js']:
-    tags+='<script defer src="'+path+'"></script>\n'
+    tags+='<script defer src="'+path+'?v=1.4.2"></script>\n'
 write(root/'index.html',before+tags+after)
 
 css=read(public/'style.css')
