@@ -386,7 +386,7 @@ body.home main{display:grid;align-items:center}
     ]
   ],
   "crest": "<g fill=\"#f8d696\"><path d=\"M141 4a19 19 0 1 0 12 27A16 16 0 0 1 141 4\"/><path d=\"M148 5l2 9 7 2-7 2-2 8-2-8-7-2 7-2zM164 1l1 4 4 1-4 1-1 5-1-5-4-1 4-1z\"/></g>",
-  "version": "2.0.0",
+  "version": "2.0.1",
   avatar:()=>art(15)
 };
 const art=n=>`<i class="art" style="--x:${(n%4)*100/3}%;--y:${Math.floor(n/4)*100/3}%"></i>`;
@@ -894,6 +894,14 @@ function translateRecords(...sources){
 }
 function refreshRecords(){
   for(const [object,key,source] of fields) object[key]=tr(source);
+}
+// Earlier releases stored a nickname without saying whether it came from the dice.
+// Only legacy combinations from the exact game word list are treated as rolls.
+function isRolledName(saved,marker){
+  if(!saved||saved===marker)return true;
+  if(marker!=null)return false;
+  const [prefixes,suffixes]=GAME.names;
+  return prefixes.some(a=>suffixes.some(b=>a+b===saved));
 }
 function randomName(){
   const pick=list=>list[Math.floor(Math.random()*list.length)];
@@ -3861,8 +3869,9 @@ window.SalemWeb=(()=>{
 const $=s=>document.querySelector(s), main=$('main'),modal=$('#modal');
 const phone=$('meta[name="phone"]')?.content;
 const web=window.SalemWeb;
-let automaticName=!localStorage.nameTown||localStorage.nameTownAuto===localStorage.nameTown;
-let name=automaticName?randomName():localStorage.nameTown;
+const savedAlias=localStorage.nameTown;
+let automaticName=isRolledName(savedAlias,localStorage.nameTownAuto);
+let name=automaticName?randomName():savedAlias;
 let code=new URL(location.href).searchParams.get('room')||'';
 let session=web?web.resume:JSON.parse(sessionStorage.seat||'null');
 if(code&&session?.code!==code) session=null;
