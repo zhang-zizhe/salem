@@ -35,6 +35,8 @@ let code=new URL(location.href).searchParams.get('room')||'';
 let session=web?web.resume:JSON.parse(sessionStorage.seat||'null');
 if(code&&session?.code!==code) session=null;
 let st=null,net=null,ip,connected=false,polling=false,busy=false,sound=localStorage.soundTown!=='0';
+const hotspotIP='172.20.10.1';
+let manualIP=false;
 let selected=null,chosenTarget=null,hide=false,order,swap=null,exchangeSlot=null,deadAt=0,draft='',toastTimer,ctx;
 const variants={
   mix:['混洗传染','将所有人选走的暗牌洗混，再各发一张。'],
@@ -150,10 +152,10 @@ function webOptions(){
 }
 function downloads(){
   openModal('下载本地版',`<p>有网时，大家用 Safari 打开当前网页即可联机。没有互联网时，选一种本地玩法。</p>
-    <a href="downloads/salem.zip" download class="download">${icon('download')} iPhone 局域网版</a>
+    <a href="downloads/salem.zip?v=1.5.0" download class="download">${icon('download')} iPhone 局域网版</a>
     <p class="small">仅房主需要安装 <a href="https://apps.apple.com/cn/app/a-shell-mini/id1543537943" target="_blank" rel="noopener noreferrer">a-Shell mini</a>。在「文件」中解压，移动 salem.py 到「我的 iPhone → a-Shell mini」。打开应用，粘贴运行下面这行命令。</p>
     <code class="launch">python3 ~/Documents/salem.py</code>
-    <p class="small">允许访问本地网络，保持开房页面在前台，其他人连同一 Wi-Fi 后扫码加入。</p>
+    <p class="small">允许访问本地网络，保持开房页面在前台，其他人连同一 Wi-Fi 后扫码加入。若开房手机同时开个人热点，让朋友先连上热点，再在房间点「本机开热点」。</p>
     <a class="download" download href="downloads/salem-lan.zip">${icon('download')} 电脑局域网版</a>
     <p class="small">电脑安装 Node.js 18 或更新版本，解压后运行 start.bat 或 start.command。手机连同一 Wi-Fi 扫码即可玩。</p>
     <a class="download" download href="downloads/salem-offline.zip">${icon('download')} 单机版 HTML 压缩包</a>
@@ -184,7 +186,7 @@ function joinOpen(){
     ${btn('join','进入房间','gold block')}<p class="small">${web?'当前线路为 '+web.lines[web.route][0]+'，请和房主保持一致。':'请使用房主分享的局域网地址，并连接同一网络。'}</p>`);
   $('#code').focus();
 }
-const inviteURL=()=>web?web.invite():`http://${ip}:${net.port}/?room=${st.code}`;
+const inviteURL=()=>web?web.invite():`http://${ip}:${net?.port||location.port}/?room=${st.code}`;
 async function loadQR() {
   const qr=$('#qr');
   if(!qr||(!web&&!ip))return;
@@ -199,6 +201,29 @@ function webInvite() {
     <p class="small">${host()?'保持网页在前台，开局前核对昵称。':'房主暂离时请等对方回到页面。'}</p>
     ${web.noSave?'<p class="small">当前浏览器无法保存进度，请勿刷新。</p>':''}`;
 }
+function phoneAddress(){
+  const hotspot=ip===hotspotIP;
+  return `<div class="addressTools">
+    ${btn('hotspot',icon('wifi')+'本机开热点',hotspot?'gold':'outline')}
+    ${btn('editIP','手动填 IP','outline')}</div>
+    <p class="small">${hotspot?'请朋友在「无线局域网 → 热点旁的 ⓘ」核对「路由器」。若与上方地址不同，点「手动填 IP」修改。':'这台手机也在开个人热点？请朋友先连上热点，再点「本机开热点」。'}</p>
+    <p class="phoneHint">请保持此页面打开，勿刷新或锁屏。</p>`;
+}
+function editIP(){
+  const keys=['1','2','3','4','5','6','7','8','9','.','0','删除'];
+  openModal('手动填 IP',`<p class="small">本机开热点时，填朋友手机上该热点的「路由器」地址。连接 Wi-Fi 时，填开房手机的「IP 地址」。</p>
+    <div class="ipEntry"><input id="phoneIP" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="15" aria-label="邀请 IP 地址" placeholder="点下方数字填写" value="${ip||''}">
+    ${btn('ipKey:clear','清空','plain')}</div>
+    <div class="ipPad">${keys.map(k=>btn('ipKey:'+k,k)).join('')}</div>
+    ${btn('setIP','更新二维码','gold block')}
+    ${btn('autoIP','重新自动识别','plain block')}`);
+}
+function useIP(address){
+  manualIP=true;
+  ip=address;
+  if(modal.open)modal.close();
+  lobby();
+}
 function lobby() {
   const n=st.players.length;
   const basic=!!st.variants.basic;
@@ -211,10 +236,10 @@ function lobby() {
     ${host()&&p.id!==st.me?btn('remove:'+p.id,icon('close')+'<span class="sr">移除</span>','plain'):''}</div>`).join('');
   main.innerHTML=sheet(`<div class="invite">
     ${web?webInvite():`<div class="small">房 间 号</div><strong>${st.code}</strong>
-    ${ip?`<div id="qr"></div><h3>扫码加入牌桌</h3><p class="small">同一 Wi-Fi 下扫码或打开邀请链接</p>
-    ${net.ips.length>1?`<select id="address">${net.ips.map(a=>`<option ${a===ip?'selected':''}>${a}</option>`).join('')}</select>`:''}
-    ${btn('copy',icon('copy')+' 复制邀请链接','outline')}<small class="url">${inviteURL()}</small>`:'<p>未识别到局域网地址，请检查网络。</p>'}
-    ${phone==='host'?btn('editIP',ip?'扫码连不上？修改地址':'填写本机 Wi-Fi 地址','plain')+'<p class="phoneHint">请保持此页面打开，勿刷新或锁屏。</p>':''}`}</div>
+    ${ip?`<div id="qr"></div><h3>扫码加入牌桌</h3><p class="small">${phone==='host'&&ip===hotspotIP?'连上这台 iPhone 的热点后扫码':'同一 Wi-Fi 下扫码或打开邀请链接'}</p>
+    ${net?.ips.length>1?`<select id="address">${net.ips.map(a=>`<option ${a===ip?'selected':''}>${a}</option>`).join('')}</select>`:''}
+    ${btn('copy',icon('copy')+' 复制邀请链接','outline')}<small class="url">${inviteURL()}</small>`:phone==='host'?'<p>请选择邀请地址以生成二维码</p>':'<p>未识别到局域网地址，请检查网络。</p>'}
+    ${phone==='host'?phoneAddress():''}`}</div>
     <div class="seating"><div class="split"><h2>等候入座 <small>${n} / 12</small></h2>${host()?btn('bot',icon('bot')+' 添加电脑','outline',n>=12):''}</div>
     <div class="seats">${seats}${n===1?'<div class="empty">等待加入</div>':''}</div>
     <div class="editions" role="group" aria-label="游戏版本" aria-describedby="editionHint">
@@ -401,18 +426,22 @@ async function handle(action){
     case 'close':swap=null;return modal.close();
     case 'bot':case 'start':case 'timer':return request(op);
     case 'edition':return request('variant',{key:'basic',enabled:arg==='basic'});
-    case 'editIP':
-      return openModal('修改邀请地址',`<p>输入开房手机的 IPv4 地址。可在 iPhone「设置 → 无线局域网 → 当前网络 ⓘ」里查看。只填 IP 地址，不加端口。</p>
-        <input id="phoneIP" inputmode="url" autocapitalize="off" autocomplete="off" maxlength="15" aria-label="本机 IP 地址" placeholder="例如 192.168.1.20" value="${ip||''}">
-        ${btn('setIP','更新二维码','gold block')}`);
+    case 'hotspot':return useIP(hotspotIP);
+    case 'autoIP':manualIP=false;modal.close();return network();
+    case 'editIP':return editIP();
+    case 'ipKey':{
+      const input=$('#phoneIP');
+      const prefix=input.dataset.edited?input.value:'';
+      input.value=arg==='clear'?'':arg==='删除'?input.value.slice(0,-1):(prefix+arg).slice(0,15);
+      input.dataset.edited='1';
+      modal.querySelector('[role=status]')?.remove();
+      return;
+    }
     case 'setIP':{
-      const address=$('#phoneIP').value.trim(),parts=address.split('.');
+      const address=$('#phoneIP').value.trim().normalize('NFKC').replaceAll('。','.'),parts=address.split('.');
       if(parts.length!==4||parts.some(v=>!/^\d{1,3}$/.test(v)||Number(v)>255||String(Number(v))!==v)
          ||[0,127].includes(Number(parts[0]))||Number(parts[0])>=224) return toast('请输入有效的局域网 IPv4 地址');
-      ip=address;
-      net??={port:location.port,ips:[]};
-      modal.close();
-      return lobby();
+      return useIP(address);
     }
     case 'variant':return request(op,{key:arg,enabled:!st.variants[arg]});
     case 'slot':exchangeSlot=arg==='back'?null:i;return render();
@@ -463,6 +492,7 @@ document.addEventListener('click',e=>{
   if(e.target===modal&&e.target.getBoundingClientRect().top>e.clientY)modal.close();
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='phoneIP')e.target.dataset.edited='1';
   if(e.target.id==='name')name=e.target.value;
   if(e.target.id==='say')draft=e.target.value;
 });
@@ -471,13 +501,14 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.isComposing) return;
   const id=e.target.id;
   if(id==='say')handle('say');
+  if(id==='phoneIP')handle('setIP');
   if(['code','joinName'].includes(id))handle('join');
 });
 async function network(){
   if(web)return;
   try{
     net=await api({type:'network'});
-    ip=phone==='guest'||net.ips.includes(location.hostname)?location.hostname:net.ips[0];
+    if(!manualIP)ip=phone==='guest'||net.ips.includes(location.hostname)?location.hostname:net.ips[0];
     if(st?.phase==='lobby')lobby();
   }catch{connected=false;bar()}
 }

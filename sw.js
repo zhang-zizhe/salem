@@ -1,5 +1,5 @@
 // Only cache the static game files. Never cache room parameters or MQTT data.
-const version='salem-static-1.4.2';
+const version='salem-static-1.5.0';
 const files=['./','./index.html','./public/style.css','./public/moon.svg','./public/data.js',
   './public/art/town.webp','./public/art/title.woff','./public/art/deck.webp',
   './web/mqtt.min.js','./web/crypto.js','./web/engine.js','./web/online.js','./web/install.js','./public/app.js'];

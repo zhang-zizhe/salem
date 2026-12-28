@@ -9,6 +9,10 @@ const {tmpdir} = require('node:os');
 const vm = require('node:vm');
 const {webcrypto} = require('node:crypto');
 
+test('iPhone chooses the local hotspot before cellular, with Wi-Fi and offline fallbacks',()=>{
+  execFileSync('python3',['-m','unittest','discover','-s','test','-p','hotspot_test.py'],{cwd:path.resolve(__dirname,'..')});
+});
+
 test('iPhone bundle: isolated host relay, LAN actions, reconnect, reset and 12 clients', {timeout:65000},async t=>{
   const tmp = mkdtempSync(path.join(tmpdir(),'salem-build-'));
   execFileSync('python3',[path.resolve(__dirname,'../iphone/build.py'), tmp]);
@@ -34,6 +38,9 @@ test('iPhone bundle: isolated host relay, LAN actions, reconnect, reset and 12 c
     return r.json();
   };
   const localHTML=await (await fetch(local)).text();
+  const port=Number(new URL(local).port);
+  assert.equal((await request(local,{type:'network'})).port,port);
+  assert.deepEqual(await request(guest,{type:'network'}),{ips:[],port});
   const key=localHTML.match(/name="table-key" content="([\da-f]+)"/)[1];
   const guestHTML=await (await fetch(guest+'/?room=1234')).text();
   assert.ok(guestHTML.includes('content="guest"'));
@@ -60,6 +67,9 @@ test('iPhone bundle: isolated host relay, LAN actions, reconnect, reset and 12 c
   const code=first.state.code;
   const qr=await request(local,{type:'qr',url:guest+'/?room='+code});
   assert.ok(qr.svg.includes('<path'));
+  const hotspot=await request(local,{type:'qr',url:`http://172.20.10.1:${port}/?room=${code}`});
+  assert.ok(hotspot.svg.includes('<path'));
+  assert.notEqual(qr.svg,hotspot.svg);
   const clients=[first];
   const play=(i,type='poll',args={})=>request(i?guest:local,{code,type,token:clients[i].token,...args});
   const join=async i=>clients.push(await request(guest,{type:'join',name:'来客'+i,code}));

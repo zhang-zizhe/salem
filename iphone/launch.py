@@ -18,12 +18,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def local_ip():
+    # Personal Hotspot can be active even when the default route is cellular
+    # or missing. Only prefer its common gateway if this phone owns it.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(("172.20.10.1", 0))
+            return ["172.20.10.1"]
+    except OSError:
+        pass
     # Ask the OS which interface it would use. UDP connect sends no data.
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect(("192.0.2.1", 9))
             address = sock.getsockname()[0]
-            if ipaddress.ip_address(address).is_private and not address.startswith("127."):
+            addr = ipaddress.ip_address(address)
+            if addr.is_private and not (addr.is_loopback or addr.is_unspecified):
                 return [address]
     except OSError:
         pass
@@ -137,7 +146,7 @@ class TableHandler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, RecursionError, OSError):
             return self.respond({}, 400)
         if obj.get("type") == "network":
-            return self.respond({"ips":local_ip(), "port":self.server.server_port})
+            return self.respond({"ips":local_ip() if self.local else [], "port":self.server.server_port})
         if obj.get("type") == "create" and not self.local:
             return self.respond({"error":"请在开房手机上创建房间"})
         answer = relay.submit(obj)
@@ -168,6 +177,7 @@ def main():
     url = "http://127.0.0.1:%d/" % server.server_port
     print("女巫镇 · 开房手机请保持此应用在前台，勿锁屏。", flush=True)
     print("本机牌桌", url, flush=True)
+    print("本机开热点时，朋友也可用 Safari 打开 http://路由器地址:%d/，再输入房号。" % server.server_port, flush=True)
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
     try:
