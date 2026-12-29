@@ -33,6 +33,7 @@ window.createSalemTable = function(saved) {
   }
   // BUNDLED_MODULES
   const {rooms,dispatch,tick,qr}=load('./rooms');
+  const {resumeTable}=load('./recovery');
   const table=()=>rooms.values().next().value;
   const journal=[];
   function apply(entry,replay=false) {
@@ -47,7 +48,9 @@ window.createSalemTable = function(saved) {
       } else if(g) {
         if(replay) g.players.forEach((p,i)=>{if(entry.seen[i]!=null)p.seen=entry.seen[i]});
         else entry.seen=g.players.map(p=>p.seen);
-        tick(entry.at);
+        // Preserve the original timeout policy when replaying v2.0 journals.
+        if(!replay)entry.grace=true;
+        tick(entry.at,!entry.grace);
       }
     } catch(e) {
       if(replay&&!entry.failed) throw e;
@@ -61,9 +64,9 @@ window.createSalemTable = function(saved) {
   }
   for(const entry of saved||[]) apply(entry,true);
   if(saved?.length&&table()) {
-    for(const p of table().players) if(p.token) p.seen=Date.now();
+    resumeTable(table());
   }
-  return {journal, qr, table, run(command) {
+  return {journal, qr, table, resumeGuests:()=>resumeTable(table()), run(command) {
     return apply({at:Date.now(),r:[],command});
   }};
 };

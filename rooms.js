@@ -1,5 +1,6 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
+const {issueCode,recoverSeat}=require('./recovery');
 const QRCode=require('./vendor/QRCode');
 const {start,reset,act,view,check,plan,needs,choose,expire}=require('./game');
 const rooms=new Map();
@@ -44,13 +45,23 @@ function dispatch(a,port,ips) {
     rooms.set(code,g);
   } else {
     if(!g) return {expired:true,error:'找不到房间，请核对房间号'};
-    if(a.type==='join') p=add(g,a.name);
+    if(a.type==='join') {
+      const recovered=recoverSeat(g,a);
+      if(recovered?.player) {
+        p=recovered.player;
+        return {state:view(g,p),token:p.token};
+      }
+      if(recovered)return recovered;
+      p=add(g,a.name);
+    }
     else {
       p=g.players.find(t=>t.token && t.token===a.token);
       if(!p) return {expired:true,error:'座位已失效，请重新加入'};
       p.seen=Date.now();
       if(!p.online) {p.online=true;g.rev++}
       if(g.deadline&&p.seen>=g.deadline) {expire(g,p.seen);g.rev++}
+      delete p.recovery;
+      if(a.type==='recover')return issueCode(g,p,a.target);
       if(a.type==='poll') return a.rev===g.rev?{}:{state:view(g,p)};
       if(a.type==='leave') {
         if(['lobby','over'].includes(g.phase)) g.players.splice(g.players.indexOf(p),1);
@@ -95,16 +106,16 @@ function dispatch(a,port,ips) {
   g.nextBot=Date.now()+800;
   return {state:view(g,p),token:p.token};
 }
-function tick(now=Date.now()) {
+function tick(now=Date.now(),legacy=false) {
   for(const g of rooms.values()) {
     if(g.phase!=="lobby" && g.deadline && now>=g.deadline) {expire(g,now);g.rev++}
     const humans=g.players.filter(p=>!p.bot&&!p.ghost);
     if(!humans.length || humans.every(p=>now-p.seen>2*3600000)) {rooms.delete(g.code);continue}
-    for(const t of humans) if(t.online && now-t.seen>15000) {t.online=false;g.rev++}
+    for(const t of humans) if(t.online && now-t.seen>(legacy?15000:45000)) {t.online=false;g.rev++}
     const host=humans.find(t=>t.id===g.host);
     if(!g.fixedHost && host && now-host.seen>45000 && humans.some(t=>t.online)) {transfer(g);g.rev++}
     if(g.phase==='lobby'||g.phase==='over'||now<g.nextBot||!humans.some(t=>t.online)) continue;
-    const candidates=g.players.filter(t=>(t.bot||now-t.seen>45000)&&needs(g,t));
+    const candidates=g.players.filter(t=>(t.bot||now-t.seen>(legacy?45000:120000))&&needs(g,t));
     if(!candidates.length) continue;
     const p=candidates[0];
     act(g,p,{...plan(g,p),serial:g.serial,phase:g.phase});

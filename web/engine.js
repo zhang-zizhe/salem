@@ -1322,6 +1322,10 @@ if(typeof module!=='undefined') module.exports={CARDS,JOBS};
 modules["./public/en"] = function(require,module){
 'use strict';
 const english={
+  "仅房主可为离线玩家生成恢复码": "Only the host can issue a code for an offline seat.",
+  "该座位已离线，请向房主索取恢复码": "This seat is offline. Ask the host for a recovery code.",
+  "恢复码无效或已过期，请让房主重新生成": "Invalid or expired code. Ask the host for a new one.",
+  "该昵称仍在线。若刚换设备，请等原座位离线后再试": "Name still online. If you changed devices, wait for the old seat to go offline and retry.",
   "混洗传染": "Shuffled Conspiracy",
   "将所有人选走的暗牌洗混，再各发一张。": "Shuffle all chosen cards together and deal one back to each player.",
   "隐瞒阵营": "Secret allegiance",
@@ -1421,7 +1425,7 @@ const english={
   "女巫秘密投票，多数决定，平票随机。女巫仅在开局及入夜确认同伴。系统代主持，其他人看不到夜间选票。": "Witches vote secretly. The most votes wins and ties are random. Witches learn their allies at setup and Night only. The app moderates and hides individual night votes.",
   "出局、终局与操作": "Elimination and endgame",
   "标准局中女巫牌翻出、全部身份公开或夜袭成功均会出局。出局者公开身份与阵营，限一次三个字的遗言。情侣连死若同时使双方落败，由触发致命行动者决定谁先死。夜晚由抽到夜晚牌的人决定。仅剩两人移除所有蓝牌、嫁祸和抢劫。": "In standard play you are out if your Witch is exposed, all trials are revealed or an attack succeeds. Reveal cards and allegiance and leave one final message of up to three characters. If the order of two Matchmaker deaths decides the winner, the person who caused them chooses. At Night this is the player who drew Night. With two players left, remove blue cards, Scapegoat and Robbery.",
-  "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 45 秒后由电脑暂代，原标签页恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 45 seconds. Reconnect in the same tab to take over.",
+  "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 2 分钟后由电脑暂代，恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 2 minutes. Reconnect to take over.",
   "进阶规则 · 仅限标准局": "Variants · Standard only",
   "开局前由房主点选，默认关闭。": "Optional rules start off. The host can enable them in the lobby.",
   "卡牌图鉴 · 59 张": "Card guide · 59 cards",
@@ -2342,9 +2346,71 @@ function plan(g,p) {
 }
 module.exports={start,reset,act,view,plan,check,needs,choose,expire};
 };
+modules["./recovery"] = function(require,module){
+'use strict';
+const {randomInt, randomUUID}=require('node:crypto');
+
+// Avalon separates device ids from seat ids. Never use a nickname as proof
+// of ownership, and never put a recovery code or a token in a player view.
+function device(g,seat) {
+  return g.room ? g.players.find(p=>p.id===seat?.dev) : seat;
+}
+function eligible(g,p) {
+  return p && p.id!==g.host && p.token && !p.online && !p.bot && !p.ghost;
+}
+function issueCode(g,actor,target) {
+  const seat=(g.room||g).players.find(s=>s.id===target);
+  const p=device(g,seat);
+  if(actor.id!==g.host || !eligible(g,p)) return {error:'仅房主可为离线玩家生成恢复码'};
+  p.recovery={code:String(randomInt(10000000,100000000)),until:Date.now()+120000,tries:5,seat:target};
+  g.rev++;
+  return {recoveryCode:p.recovery.code};
+}
+
+// A successful exchange rotates the credential in place, preserving every
+// reference to the player, including pending choices and hidden cards.
+function recoverSeat(g,a) {
+  if(typeof a.name!=='string')return null;
+  const seat=(g.room||g).players.find(s=>s.name===a.name.trim());
+  const p=device(g,seat);
+  if(!eligible(g,p)) {
+    if(a.recoveryCode)return {error:'恢复码无效或已过期，请让房主重新生成'};
+    if(p?.token && !p.bot)return {error:'该昵称仍在线。若刚换设备，请等原座位离线后再试'};
+    return null;
+  }
+  const key=p.recovery;
+  const invalid={needsCode:true,error:'恢复码无效或已过期，请让房主重新生成'};
+  if(!a.recoveryCode)return {needsCode:true,error:'该座位已离线，请向房主索取恢复码'};
+  if(!key || key.seat!==seat.id || key.until<=Date.now() || !key.tries)return invalid;
+  if(key.code!==a.recoveryCode){
+    key.tries--;
+    g.rev++;
+    return invalid;
+  }
+  delete p.recovery;
+  p.token=randomUUID();
+  p.online=true;
+  p.seen=Date.now();
+  if(g.room)g.room.members[p.id].lastSeen=p.seen;
+  g.rev++;
+  return {player:p};
+}
+
+// Browser-hosted referees can be suspended together with their network.
+// Give previously connected guests a chance to resubscribe before ticking.
+function resumeTable(g,now=Date.now()) {
+  if(!g)return;
+  for(const p of g.players)if(p.online && p.token){
+    p.seen=now;
+    if(g.room)g.room.members[p.id].lastSeen=now;
+  }
+}
+module.exports={issueCode,recoverSeat,resumeTable};
+};
 modules["./rooms"] = function(require,module){
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
+const {issueCode,recoverSeat}=require('./recovery');
 const QRCode=require('./vendor/QRCode');
 const {start,reset,act,view,check,plan,needs,choose,expire}=require('./game');
 const rooms=new Map();
@@ -2389,13 +2455,23 @@ function dispatch(a,port,ips) {
     rooms.set(code,g);
   } else {
     if(!g) return {expired:true,error:'找不到房间，请核对房间号'};
-    if(a.type==='join') p=add(g,a.name);
+    if(a.type==='join') {
+      const recovered=recoverSeat(g,a);
+      if(recovered?.player) {
+        p=recovered.player;
+        return {state:view(g,p),token:p.token};
+      }
+      if(recovered)return recovered;
+      p=add(g,a.name);
+    }
     else {
       p=g.players.find(t=>t.token && t.token===a.token);
       if(!p) return {expired:true,error:'座位已失效，请重新加入'};
       p.seen=Date.now();
       if(!p.online) {p.online=true;g.rev++}
       if(g.deadline&&p.seen>=g.deadline) {expire(g,p.seen);g.rev++}
+      delete p.recovery;
+      if(a.type==='recover')return issueCode(g,p,a.target);
       if(a.type==='poll') return a.rev===g.rev?{}:{state:view(g,p)};
       if(a.type==='leave') {
         if(['lobby','over'].includes(g.phase)) g.players.splice(g.players.indexOf(p),1);
@@ -2440,16 +2516,16 @@ function dispatch(a,port,ips) {
   g.nextBot=Date.now()+800;
   return {state:view(g,p),token:p.token};
 }
-function tick(now=Date.now()) {
+function tick(now=Date.now(),legacy=false) {
   for(const g of rooms.values()) {
     if(g.phase!=="lobby" && g.deadline && now>=g.deadline) {expire(g,now);g.rev++}
     const humans=g.players.filter(p=>!p.bot&&!p.ghost);
     if(!humans.length || humans.every(p=>now-p.seen>2*3600000)) {rooms.delete(g.code);continue}
-    for(const t of humans) if(t.online && now-t.seen>15000) {t.online=false;g.rev++}
+    for(const t of humans) if(t.online && now-t.seen>(legacy?15000:45000)) {t.online=false;g.rev++}
     const host=humans.find(t=>t.id===g.host);
     if(!g.fixedHost && host && now-host.seen>45000 && humans.some(t=>t.online)) {transfer(g);g.rev++}
     if(g.phase==='lobby'||g.phase==='over'||now<g.nextBot||!humans.some(t=>t.online)) continue;
-    const candidates=g.players.filter(t=>(t.bot||now-t.seen>45000)&&needs(g,t));
+    const candidates=g.players.filter(t=>(t.bot||now-t.seen>(legacy?45000:120000))&&needs(g,t));
     if(!candidates.length) continue;
     const p=candidates[0];
     act(g,p,{...plan(g,p),serial:g.serial,phase:g.phase});
@@ -2460,6 +2536,7 @@ function tick(now=Date.now()) {
 module.exports={rooms,dispatch,tick,qr};
 };
   const {rooms,dispatch,tick,qr}=load('./rooms');
+  const {resumeTable}=load('./recovery');
   const table=()=>rooms.values().next().value;
   const journal=[];
   function apply(entry,replay=false) {
@@ -2474,7 +2551,9 @@ module.exports={rooms,dispatch,tick,qr};
       } else if(g) {
         if(replay) g.players.forEach((p,i)=>{if(entry.seen[i]!=null)p.seen=entry.seen[i]});
         else entry.seen=g.players.map(p=>p.seen);
-        tick(entry.at);
+        // Preserve the original timeout policy when replaying v2.0 journals.
+        if(!replay)entry.grace=true;
+        tick(entry.at,!entry.grace);
       }
     } catch(e) {
       if(replay&&!entry.failed) throw e;
@@ -2488,9 +2567,9 @@ module.exports={rooms,dispatch,tick,qr};
   }
   for(const entry of saved||[]) apply(entry,true);
   if(saved?.length&&table()) {
-    for(const p of table().players) if(p.token) p.seen=Date.now();
+    resumeTable(table());
   }
-  return {journal, qr, table, run(command) {
+  return {journal, qr, table, resumeGuests:()=>resumeTable(table()), run(command) {
     return apply({at:Date.now(),r:[],command});
   }};
 };

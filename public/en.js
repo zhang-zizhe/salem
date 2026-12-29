@@ -1,5 +1,9 @@
 'use strict';
 const english={
+  "仅房主可为离线玩家生成恢复码": "Only the host can issue a code for an offline seat.",
+  "该座位已离线，请向房主索取恢复码": "This seat is offline. Ask the host for a recovery code.",
+  "恢复码无效或已过期，请让房主重新生成": "Invalid or expired code. Ask the host for a new one.",
+  "该昵称仍在线。若刚换设备，请等原座位离线后再试": "Name still online. If you changed devices, wait for the old seat to go offline and retry.",
   "混洗传染": "Shuffled Conspiracy",
   "将所有人选走的暗牌洗混，再各发一张。": "Shuffle all chosen cards together and deal one back to each player.",
   "隐瞒阵营": "Secret allegiance",
@@ -99,7 +103,7 @@ const english={
   "女巫秘密投票，多数决定，平票随机。女巫仅在开局及入夜确认同伴。系统代主持，其他人看不到夜间选票。": "Witches vote secretly. The most votes wins and ties are random. Witches learn their allies at setup and Night only. The app moderates and hides individual night votes.",
   "出局、终局与操作": "Elimination and endgame",
   "标准局中女巫牌翻出、全部身份公开或夜袭成功均会出局。出局者公开身份与阵营，限一次三个字的遗言。情侣连死若同时使双方落败，由触发致命行动者决定谁先死。夜晚由抽到夜晚牌的人决定。仅剩两人移除所有蓝牌、嫁祸和抢劫。": "In standard play you are out if your Witch is exposed, all trials are revealed or an attack succeeds. Reveal cards and allegiance and leave one final message of up to three characters. If the order of two Matchmaker deaths decides the winner, the person who caused them chooses. At Night this is the player who drew Night. With two players left, remove blue cards, Scapegoat and Robbery.",
-  "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 45 秒后由电脑暂代，原标签页恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 45 seconds. Reconnect in the same tab to take over.",
+  "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 2 分钟后由电脑暂代，恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 2 minutes. Reconnect to take over.",
   "进阶规则 · 仅限标准局": "Variants · Standard only",
   "开局前由房主点选，默认关闭。": "Optional rules start off. The host can enable them in the lobby.",
   "卡牌图鉴 · 59 张": "Card guide · 59 cards",
