@@ -167,7 +167,7 @@ window.SalemWeb=(()=>{
       if(previous?.seq===msg.seq) s.reply(from,previous.packet);
       return;
     }
-    if(!['join','poll','answer','timer','swap','say','leave'].includes(a.type))return;
+    if(!['join','poll','answer','timer','swap','say','witchChat','leave'].includes(a.type))return;
     let body,member=peer;
     if(a.type==='join'&&!peer) {
       body=run(s,{type:'join',name:a.name,code:d.code,recoveryCode:a.recoveryCode});
@@ -209,7 +209,8 @@ window.SalemWeb=(()=>{
       if(!result)throw Error('房主暂时没有响应，请让房主回到游戏页面');
       s.responded=true;
       s.failures=0;
-      s.nextPoll=Date.now()+1200;
+      if(result.state)s.voting=['night','dawn'].includes(result.state.phase);
+      s.nextPoll=Date.now()+(s.voting?0:1200);
       emit();
       return result;
     } finally {

@@ -129,10 +129,30 @@ function teams(g) {
 function* selectWitches(g,phase) {
   const witches=teams(g).filter(p=>!p.ghost);
   if(!witches.length) return choose(living(g));
-  const votes=yield* ask(phase,witches,()=>living(g).map(t=>({type:'target',target:t.id})));
+  // Keep the electorate and chat on this prompt, never on the public info or history.
+  const voters=witches.map(p=>p.id);
+  const targets=living(g).map(t=>({type:'target',target:t.id}));
+  const actions=Object.fromEntries(voters.map(id=>[id,targets]));
+  const council=voters.length>1?{voters,messages:[]}:null;
+  const votes=yield {phase,actions,council};
   const ids=Object.values(votes).map(x=>x.target);
   const best=Math.max(...ids.map(id=>count(ids,id)));
-  return find(g,choose(unique(ids.filter(id=>count(ids,id)===best))));
+  const leaders=unique(ids.filter(id=>count(ids,id)===best));
+  return find(g,leaders.length===1&&!g.legacyVotes?leaders[0]:choose(leaders));
+}
+function councilFor(g,p) {
+  const council=g.prompt?.council;
+  return p.alive&&p.witch&&!p.ghost&&council?.voters.includes(p.id)?council:null;
+}
+function resolveVotes(g,council) {
+  const {voters}=council;
+  // Computer seats should not force a split once all human voters agree.
+  const humans=voters.filter(id=>!find(g,id).bot);
+  if(humans.length&&humans.every(id=>g.answers[id].target===g.answers[humans[0]].target)) {
+    for(const id of voters) if(find(g,id).bot) g.answers[id]=g.answers[humans[0]];
+  }
+  if(voters.every(id=>g.answers[id].target===g.answers[voters[0]].target)) advance(g,g.answers);
+  else g.deadline??=Date.now()+30000;
 }
 function checkWin(g) {
   if(g.winner) return;
@@ -506,6 +526,14 @@ function act(g,p,a) {
     return;
   }
   check(a.serial===g.serial,'牌桌已更新，请重新操作');
+  const council=councilFor(g,p);
+  if(a.type==='witchChat') {
+    check(council,'当前无法执行这项操作');
+    check(typeof a.text==='string'&&a.text.trim()&&a.text.length<=100&&!/\p{Cc}/u.test(a.text),'请输入 1～100 字');
+    council.messages.push({id:p.id,text:a.text.trim()});
+    if(council.messages.length>20)council.messages.shift();
+    return;
+  }
   if(a.type==='timer') {
     check(g.phase==='day'&&!g.deadline&&p.alive);
     g.turnDeadline=g.deadline=Date.now()+30000;
@@ -517,20 +545,25 @@ function act(g,p,a) {
     [p.ids[a.i],p.ids[a.j]]=[p.ids[a.j],p.ids[a.i]];
     return;
   }
-  check(a.type==='answer'&&needs(g,p),'请等待其他玩家');
+  check(a.type==='answer'&&(council||needs(g,p)),'请等待其他玩家');
   const actions=g.prompt.actions[p.id];
   check(Number.isInteger(a.index)&&actions[a.index],'无效操作');
   const choice=actions[a.index];
+  check(g.answers[p.id]!==choice,'请等待其他玩家');
   if(choice.type==='order' && a.deck!==undefined) {
     const signature=arr=>JSON.stringify([...arr].sort((a,b)=>a-b));
     check(Array.isArray(a.deck)&&a.deck.every(Number.isInteger)&&signature(a.deck)===signature(choice.deck),'牌序无效');
     choice.deck=a.deck;
   }
   g.answers[p.id]=choice;
-  if(!g.players.some(t=>needs(g,t))) advance(g,g.answers);
+  if(g.players.some(t=>needs(g,t))) return;
+  if(council&&!g.legacyVotes) resolveVotes(g,council);
+  else advance(g,g.answers);
 }
 function expire(g,now) {
   if(g.phase==='lobby'||!g.deadline||g.deadline>now) return;
+  // The discussion clock starts only once every seat has voted.
+  if(g.prompt.council) return advance(g,g.answers);
   const serial=g.serial;
   for(const t of g.players) if(g.serial===serial&&needs(g,t)) act(g,t,{type:'answer',index:0,serial});
 }
@@ -547,11 +580,17 @@ function view(g,p) {
       count:g.phase==='opening'?0:t.hand.length,open:t.open,ids:t.ids.map((n,j)=>expose||t===p||t.open[j]?n:null),
       witch:over||(!t.alive&&!g.rules.silent)||t===p||(p.alive&&p.allies.includes(t.id))?t.witch:null});
   });
+  const council=councilFor(g,p);
+  if(council) base.council={
+    votes:council.voters.map(id=>({id,target:g.answers[id]?.target??null})),
+    messages:council.messages.slice()
+  };
+  const showClock=g.deadline&&(!g.prompt?.council||council);
   return {...base,history:g.history,day:g.day,turn:g.turn,serial:g.serial,info:g.prompt?.info||{},
     remaining:g.deck.length,played:g.played,winner:g.winner,reason:g.reason,loser:g.loser,
     hand:g.phase==='opening'?[]:p.hand,notes:p.notes,notesEn:p.notesEn,last:p.last,
-    seconds:g.deadline?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
-    actions:needs(g,p)?g.prompt.actions[p.id]:[]};
+    seconds:showClock?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
+    actions:council||needs(g,p)?g.prompt.actions[p.id]:[]};
 }
 function plan(g,p) {
   const list=g.prompt.actions[p.id];

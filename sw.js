@@ -1,5 +1,5 @@
-const version='salem-static-2.1.0';
-const release='2.1.0';
+const version='salem-static-2.2.0';
+const release='2.2.0';
 const files=[
   "./",
   "./index.html",

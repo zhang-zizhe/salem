@@ -91,7 +91,7 @@ test('iPhone bundle: isolated host relay, LAN actions, reconnect, reset and 12 c
       assert.deepEqual(rejoined.state.hand,states[2].hand);
     }
     if(states[0].winner){winner=states[0].winner;break}
-    const i=states.findIndex(s=>s.actions.length);
+    const i=states.findIndex(s=>s.actions.length&&!s.council?.votes.some(v=>v.id===s.me&&v.target));
     assert.ok(i>=0);
     const {actions,serial}=states[i];
     const index=Math.max(0,actions.findIndex(a=>a.type==='play'&&a.n<=2));
@@ -105,4 +105,30 @@ test('iPhone bundle: isolated host relay, LAN actions, reconnect, reset and 12 c
   await play(0,'start');
   const seats=await Promise.all(clients.map((_,i)=>play(i)));
   assert.ok(seats.every(r=>r.state.phase==='opening'&&r.state.players.length===12));
+  // Exercise the shipped iPhone relay with a private split vote and a guest whisper.
+  let voters,states;
+  for(let round=0;round<12;round++) {
+    if(round) {
+      await play(0,'reset');
+      await play(0,'start');
+    }
+    const opening=(await play(0)).state;
+    await Promise.all(clients.map((_,i)=>play(i,'answer',{serial:opening.serial,index:0})));
+    states=await Promise.all(clients.map((_,i)=>play(i).then(r=>r.state)));
+    voters=states.map((s,i)=>s.council?i:-1).filter(i=>i>=0);
+    if(voters.length===2)break;
+  }
+  assert.equal(voters.length,2);
+  const [a,b]=voters,serial=states[a].serial;
+  const pick=(i,index)=>play(i,'answer',{index,serial});
+  await pick(a,3);
+  await pick(b,4);
+  await play(b,'witchChat',{text:'换到第五位',serial});
+  const live=(await play(a)).state;
+  assert.equal(live.council.messages[0].text,'换到第五位');
+  assert.equal(live.council.votes[1].target,states[4].me);
+  assert.ok(live.seconds>0);
+  const other=(await play(states.findIndex(s=>!s.council))).state;
+  assert.ok(!other.council&&!other.seconds);
+  assert.equal((await pick(a,4)).state.turn,states[4].me);
 });

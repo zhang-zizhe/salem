@@ -15,6 +15,7 @@ let st=null,net=null,ip,connected=false,polling=false,busy=false,sound=localStor
 const hotspotIP='172.20.10.1';
 let manualIP=false;
 let selected=null,chosenTarget=null,hide=false,order,swap=null,exchangeSlot=null,deadAt=0,draft='',toastTimer,ctx;
+let witchDraft='';
 const variants={
   mix:['混洗传染','将所有人选走的暗牌洗混，再各发一张。'],
   silent:['隐瞒阵营','出局时翻开身份牌，但不公告是否曾是女巫。'],
@@ -62,6 +63,7 @@ async function api(payload) {
 }
 function clearRoom(forget=true) {
   session=st=null;
+  witchDraft='';
   lanSeats?.release(forget);
   releaseScreen();
   cleanURL();
@@ -99,15 +101,26 @@ async function request(type,params={}) {
       }
       if(['create','join','solo'].includes(type)) {localStorage.nameTown=name;localStorage.nameTownAuto=automaticName?name:"";modal.close();cleanURL()}
     }
-    if(st?.serial!==s.serial||st?.phase!==s.phase) {
+    const samePrompt=st?.serial===s.serial&&st?.phase===s.phase;
+    if(!samePrompt) {
+      witchDraft='';
       selected=chosenTarget=order=swap=exchangeSlot=null;
       if(s.phase==='lobby') hide=false;
-      if(st&&s.actions?.length) soundFx(860);
+      if(st&&s.actions?.length&&!s.council) soundFx(860);
       if(st?.phase==='lobby'||s.phase==='lobby') modal.close();
     }
     if(!s.actions?.length) selected=null;
+    // Keep the iPhone keyboard and composing text intact when an ally votes or types.
+    const liveUpdate=samePrompt&&st?.council&&s.council&&$('#witchText')&&
+      s.host===st.host&&s.history.length===st.history.length&&
+      s.players.every((t,i)=>t.bot===st.players[i].bot&&t.online===st.players[i].online);
     st=s;deadAt=s.seconds===null?0:Date.now()+s.seconds*1000;
     if(type==='say') draft='';
+    if(type==='witchChat'&&witchDraft===params.text) {
+      witchDraft='';
+      if($('#witchText'))$('#witchText').value='';
+    }
+    if(liveUpdate){bar();refreshCouncil();tick();return}
     render();
   }catch(e){
     if(old!==session)return;
@@ -221,7 +234,7 @@ function rules(){
   <details><summary>${tr("传染、黑猫与夜晚")}</summary>
   <p>${tr("黑牌占抽牌次数，立即结算。抽到传染的人先选黑猫持有者一张身份牌翻开。每人再秘密选择左邻（下一位存活玩家）的一张暗牌，同时交换。警长权力随未公开的警长牌转移。")}</p>
   <p>${tr("入夜后女巫选择任一人，包括自己。警长保护一名他人。公布保护对象后，大家有 30 秒选择是否翻一张自己的牌自首。受保护、自首或持有避难者免疫夜袭。夜后从中断处继续，牌堆耗尽才洗弃牌，夜晚置底。")}</p>
-  <p>${tr("女巫秘密投票，多数决定，平票随机。女巫仅在开局及入夜确认同伴。系统代主持，其他人看不到夜间选票。")}</p></details>
+  <p>${tr("黎明放置黑猫和夜晚选择目标时，参与投票的女巫可以互看选票、私聊和改票。全票一致立即生效。收齐选票后若有分歧，可再商量 30 秒。到时票数最多者当选，仅在最高票并列时随机选择。私聊不进入小镇纪事。")}</p></details>
   <details><summary>${tr("出局、终局与操作")}</summary>
   <p>${tr("标准局中女巫牌翻出、全部身份公开或夜袭成功均会出局。出局者公开身份与阵营，限一次三个字的遗言。情侣连死若同时使双方落败，由触发致命行动者决定谁先死。夜晚由抽到夜晚牌的人决定。仅剩两人移除所有蓝牌、嫁祸和抢劫。")}</p>
   <p>${tr("白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 2 分钟后由电脑暂代，恢复连接即可接回。")}</p></details>
@@ -245,8 +258,49 @@ function actionText(a) {
   if(a.type==='play') return nickname(a.target)+(a.to?' → '+nickname(a.to):'')+(a.equip!==undefined?' · '+CARDS[a.equip][0]:'')+(a.remove?` ${tr("· 移除")}`+(a.remove===-1?tr("证据"):a.remove+tr("张指控")):'')+(a.witness?` ${tr("· 当作目击")}`:'');
   return {pass:st.phase==='confess'?tr("不自首"):tr("放弃"),draw:icon('cards')+` ${tr("抽两张")}`,end:tr("结束回合"),clear:tr("清除自身指控"),bonus:`${tr("抽")} `+a.num+` ${tr("张")}`,free:tr("免翻牌自首"),sort:tr("重排牌堆"),salvage:tr("从弃牌堆取牌"),order:tr("确认顺序并抽牌")}[a.type];
 }
+function councilPanel() {
+  const title=st.phase==='dawn'?bi('女巫密议 · 黑猫归属','Witch vote · Black Cat'):bi('女巫密议 · 夜袭目标','Witch vote · Attack');
+  const chat=bi('女巫私聊','Witch chat');
+  return `<div class="council">
+    <div class="split"><h3>${title}</h3><span id="clock"></span></div>
+    <p class="small" id="witchHint"></p>
+    <div class="witchVotes" aria-live="polite"></div>
+    <div class="witchTargets" role="group" aria-label="${title}">${st.actions.map((a,i)=>
+      `<button type="button" data-do="answer:${i}" class="outline"><span>${actionText(a)}</span><small></small></button>`).join('')}</div>
+    <div class="split witchChatTitle"><b>${chat}</b><small>${bi('仅本轮女巫可见','Only voting Witches')}</small></div>
+    <div class="witchLog" role="log" aria-label="${chat}"></div>
+    <div class="talk"><input id="witchText" maxlength="100" autocomplete="off" enterkeyhint="send"
+      aria-label="${chat}" value="${esc(witchDraft)}" placeholder="${bi('和同伴商量…','Discuss a target…')}">
+      ${btn('witchChat',tr("发送"),'outline')}</div>
+  </div>`;
+}
+function refreshCouncil() {
+  const {votes,messages}=st.council;
+  const mine=votes.find(v=>v.id===st.me).target;
+  $('#witchHint').textContent=st.seconds===null?
+    bi('点选目标，随时可改。全票一致立即生效，有分歧可再商量 30 秒。','Tap to vote or switch. Unanimous votes settle immediately. A split gives you 30 seconds to agree.'):
+    bi('还可改票，一致立即生效。到时取最高票，只有并列第一才随机。','Switch to agree or wait for the leading target to win. Only a tie for first is broken at random.');
+  const rows=votes.map(({id,target})=>`<div><b>${nickname(id)}${id===st.me?' '+tr("(我)"):''}</b>
+    <span>${target?bi('投给','voted for'):''}</span><span>${target?nickname(target):bi('未投票','Pending')}</span></div>`).join('');
+  const list=$('.witchVotes');
+  if(list.innerHTML!==rows)list.innerHTML=rows;
+  document.querySelectorAll('.witchTargets button').forEach((button,i)=>{
+    const {target}=st.actions[i],n=votes.filter(v=>v.target===target).length;
+    button.setAttribute('aria-pressed',String(mine===target));
+    button.querySelector('small').textContent=n?bi(n+' 票',n+(n===1?' vote':' votes')):'';
+  });
+  const log=$('.witchLog');
+  const lines=messages.map(m=>`<div><b>${nickname(m.id)}</b> ${esc(m.text)}</div>`).join('');
+  if(log.innerHTML!==lines){log.innerHTML=lines;log.scrollTop=log.scrollHeight}
+}
 function decisions() {
   const p=me(),info=st.info,phase=st.phase;
+  if(hide&&['dawn','night'].includes(phase)) {
+    // Show the same reminder at every seat without disclosing membership.
+    return `<h3>${phase==='dawn'?tr('女巫正在安放黑猫'):tr('女巫正在秘密行动')}</h3>
+      <p class="small">${bi('个人操作已隐藏，点上方「显示」查看。','Private actions are hidden. Tap Show above to check yours.')}</p>`;
+  }
+  if(st.council)return councilPanel();
   const has=st.actions.length>0;
   const actor=nickname(info.actor),target=nickname(info.target);
   if(phase==='over') {
@@ -326,20 +380,24 @@ function game() {
   <div class="gear">${t.gear.map(n=>'<span>'+CARDS[n][0]+'</span>').join('')}${t.skip?` ${tr("拘留×")}`+t.skip:''}</div></button>`).join('');
   const hand=st.hand.map((n,i)=>`<button class="playing ${n<=2?'red':[8,9,10,15].includes(n)?'blue':'green'} ${selected===n?'picked':''}" data-do="card:${n}" title="${CARDS[n][1]}">${art(CARDS[n][3])}<b>${CARDS[n][0]}</b><small>${n<=2?tr("指控 +")+[1,3,7][n]:[8,9,10,15].includes(n)?tr("持续"):tr("行动")}</small></button>`).join('');
   const talk=phase!=='over'&&(p.alive?['day','trial'].includes(phase):!st.last);
+  const voting=st.council&&!hide;
+  const prompt=sheet(decisions(),'decisions');
   main.innerHTML=`<div class="board">
   <div class="table">
     <div class="split heading"><h2>${tr("第")} ${st.day} ${tr("天 ·")} ${phases[phase]}</h2><span>${icon('cards')} ${tr("余")} ${st.remaining} ${tr("张")}</span></div>
     <small>${[edition,...modes].join(' · ')}${phone==='host'?` ${tr("· 开房手机勿刷新或锁屏")}`:''}</small>
     <div class="private"><div>${btn('identity',icon('eye')+(hide?` ${tr("身份")}`:' '+secret+tr("阵营")),'plain')}${!hide?ids():''}</div>${btn('hide',hide?tr("显示"):tr("隐藏"),'plain')}</div>
     ${!hide&&st.notes?.length?`<small class="note">${esc((language==="en"&&st.notesEn||st.notes)[0])}</small>`:''}
+    ${voting?prompt:''}
     <div class="players">${seats}</div>
-    ${sheet(decisions(),'decisions')}
+    ${voting?'':prompt}
     <div class="split"><h3>${tr("我的手牌")} <small>${st.hand.length}</small></h3><small>${tr("点击卡牌查看或使用")}</small></div>
     <div class="hand">${hand||(phase==='opening'?`<small>${tr("所有人确认角色后发放。")}</small>`:`<small>${tr("暂无手牌")}</small>`)}</div>
   </div>
   <aside><h3>${tr("小镇纪事")}</h3><div class="history">${st.history.map(e=>`<p class="${e.author?'chat':''}"><small>${e.author?esc(bi(e.author,e.by||e.author)):`${tr("第")} `+e.d+` ${tr("天")}`}</small> ${esc(bi(e.text,e.en||e.text))}</p>`).join('')}</div>
   ${talk?`<div class="talk"><input id="say" maxlength="${p.alive?100:3}" value="${esc(draft)}" placeholder="${p.alive?tr("和大家讨论…"):tr("三字遗言")}">${btn('say',tr("发送"))}</div>`:''}</aside></div>`;
   $('.history').scrollTop=1e6;
+  if(voting)refreshCouncil();
   tick();
 }
 function tick(){
@@ -357,7 +415,7 @@ function render(){
 }
 async function handle(action){
   const [op,arg]=action.split(':'),i=Number(arg);
-  if(op!=='sound') soundFx();
+  if(op!=='sound'&&!st?.council) soundFx();
   switch(op) {
     case 'language':return setLanguage(bi('en','zh'));
     case 'autoLang':return setLanguage(null);
@@ -422,6 +480,7 @@ async function handle(action){
     case 'abort':return openModal(tr("结束本局"),`<p>${tr("全体玩家将返回房间，本局进度会丢失。")}</p>${btn('reset',tr("确认结束本局"),'gold block')}`);
     case 'leave':case 'reset':return request(op);
     case 'say':return request('say',{text:draft});
+    case 'witchChat':if(st?.council&&!hide&&witchDraft.trim())return request('witchChat',{text:witchDraft});return;
     case 'identity':swap=null;return showIdentity();
     case 'hide':hide=!hide;return render();
     case 'swap':
@@ -445,7 +504,9 @@ async function handle(action){
       return openModal(CARDS[i][0],`<div class="detail">${art(CARDS[i][3])}<p>${CARDS[i][1]}</p></div>`);
     case 'cancel':selected=chosenTarget=null;return render();
     case 'from':chosenTarget=arg;return render();
-    case 'answer':return request('answer',{index:i,deck:order||undefined});
+    case 'answer':
+      if(st.council?.votes.some(v=>v.id===st.me&&v.target===st.actions[i].target))return;
+      return request('answer',{index:i,deck:order||undefined});
   }
 }
 document.addEventListener('click',e=>{
@@ -457,12 +518,14 @@ document.addEventListener('input',e=>{
   if(e.target.id==='phoneIP')e.target.dataset.edited='1';
   if(['name','joinName'].includes(e.target.id)){name=e.target.value;automaticName=false}
   if(e.target.id==='say')draft=e.target.value;
+  if(e.target.id==='witchText')witchDraft=e.target.value;
 });
 document.addEventListener('change',e=>{if(e.target.id==='address'){ip=e.target.value;lobby()}});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.isComposing) return;
   const id=e.target.id;
   if(id==='say')handle('say');
+  if(id==='witchText'){e.preventDefault();handle('witchChat')}
   if(id==='phoneIP')handle('setIP');
   if(['code','joinName','recoveryCode'].includes(id))handle('join');
 });
@@ -481,5 +544,9 @@ listenForReconnect();
 footer();render();network();
 if(session)request('poll');
 else if(code)joinOpen();
-setInterval(()=>{if(session)request('poll');else if(!web&&!connected)network()},900);
+let pollTick=0;
+setInterval(()=>{
+  if(++pollTick%2&&!['dawn','night'].includes(st?.phase))return;
+  if(session)request('poll');else if(!web&&!connected)network();
+},450);
 setInterval(tick,500);

@@ -1422,7 +1422,7 @@ const english={
   "传染、黑猫与夜晚": "Conspiracy, Black Cat and Night",
   "黑牌占抽牌次数，立即结算。抽到传染的人先选黑猫持有者一张身份牌翻开。每人再秘密选择左邻（下一位存活玩家）的一张暗牌，同时交换。警长权力随未公开的警长牌转移。": "Black cards count as draws and resolve immediately. Whoever draws Conspiracy first reveals a trial of the Black Cat holder. Everyone secretly picks a hidden trial from the next living player to the left, then passes simultaneously. The hidden Constable card transfers its power.",
   "入夜后女巫选择任一人，包括自己。警长保护一名他人。公布保护对象后，大家有 30 秒选择是否翻一张自己的牌自首。受保护、自首或持有避难者免疫夜袭。夜后从中断处继续，牌堆耗尽才洗弃牌，夜晚置底。": "At Night the Witches may choose anyone, even themselves. The Constable protects someone else. Once protection is announced, you have 30 seconds to reveal a trial to confess. Protection, confession or Asylum prevents the attack. Resume where play stopped. When the deck runs out, shuffle the discard pile and place Night at the bottom.",
-  "女巫秘密投票，多数决定，平票随机。女巫仅在开局及入夜确认同伴。系统代主持，其他人看不到夜间选票。": "Witches vote secretly. The most votes wins and ties are random. Witches learn their allies at setup and Night only. The app moderates and hides individual night votes.",
+  "黎明放置黑猫和夜晚选择目标时，参与投票的女巫可以互看选票、私聊和改票。全票一致立即生效。收齐选票后若有分歧，可再商量 30 秒。到时票数最多者当选，仅在最高票并列时随机选择。私聊不进入小镇纪事。": "At Dawn and at Night, voting Witches can see each other’s picks, chat privately and change their votes. A unanimous choice takes effect immediately. If all votes are in and the Witches disagree, they have 30 seconds to agree. At the deadline the target with the most votes wins. Only a tie for first is broken at random. Witch chat stays out of the town log.",
   "出局、终局与操作": "Elimination and endgame",
   "标准局中女巫牌翻出、全部身份公开或夜袭成功均会出局。出局者公开身份与阵营，限一次三个字的遗言。情侣连死若同时使双方落败，由触发致命行动者决定谁先死。夜晚由抽到夜晚牌的人决定。仅剩两人移除所有蓝牌、嫁祸和抢劫。": "In standard play you are out if your Witch is exposed, all trials are revealed or an attack succeeds. Reveal cards and allegiance and leave one final message of up to three characters. If the order of two Matchmaker deaths decides the winner, the person who caused them chooses. At Night this is the player who drew Night. With two players left, remove blue cards, Scapegoat and Robbery.",
   "白天可秘密交换自己两张暗牌的位置。回合过慢可翻沙漏，30 秒后未出牌则抽二，否则结束。掉线 2 分钟后由电脑暂代，恢复连接即可接回。": "During the day you can swap two of your hidden cards privately. Start the 30-second hourglass to end a slow turn. A player who has not played a card draws two. A bot covers a disconnected player after 2 minutes. Reconnect to take over.",
@@ -1898,10 +1898,30 @@ function teams(g) {
 function* selectWitches(g,phase) {
   const witches=teams(g).filter(p=>!p.ghost);
   if(!witches.length) return choose(living(g));
-  const votes=yield* ask(phase,witches,()=>living(g).map(t=>({type:'target',target:t.id})));
+  // Keep the electorate and chat on this prompt, never on the public info or history.
+  const voters=witches.map(p=>p.id);
+  const targets=living(g).map(t=>({type:'target',target:t.id}));
+  const actions=Object.fromEntries(voters.map(id=>[id,targets]));
+  const council=voters.length>1?{voters,messages:[]}:null;
+  const votes=yield {phase,actions,council};
   const ids=Object.values(votes).map(x=>x.target);
   const best=Math.max(...ids.map(id=>count(ids,id)));
-  return find(g,choose(unique(ids.filter(id=>count(ids,id)===best))));
+  const leaders=unique(ids.filter(id=>count(ids,id)===best));
+  return find(g,leaders.length===1&&!g.legacyVotes?leaders[0]:choose(leaders));
+}
+function councilFor(g,p) {
+  const council=g.prompt?.council;
+  return p.alive&&p.witch&&!p.ghost&&council?.voters.includes(p.id)?council:null;
+}
+function resolveVotes(g,council) {
+  const {voters}=council;
+  // Computer seats should not force a split once all human voters agree.
+  const humans=voters.filter(id=>!find(g,id).bot);
+  if(humans.length&&humans.every(id=>g.answers[id].target===g.answers[humans[0]].target)) {
+    for(const id of voters) if(find(g,id).bot) g.answers[id]=g.answers[humans[0]];
+  }
+  if(voters.every(id=>g.answers[id].target===g.answers[voters[0]].target)) advance(g,g.answers);
+  else g.deadline??=Date.now()+30000;
 }
 function checkWin(g) {
   if(g.winner) return;
@@ -2275,6 +2295,14 @@ function act(g,p,a) {
     return;
   }
   check(a.serial===g.serial,'牌桌已更新，请重新操作');
+  const council=councilFor(g,p);
+  if(a.type==='witchChat') {
+    check(council,'当前无法执行这项操作');
+    check(typeof a.text==='string'&&a.text.trim()&&a.text.length<=100&&!/\p{Cc}/u.test(a.text),'请输入 1～100 字');
+    council.messages.push({id:p.id,text:a.text.trim()});
+    if(council.messages.length>20)council.messages.shift();
+    return;
+  }
   if(a.type==='timer') {
     check(g.phase==='day'&&!g.deadline&&p.alive);
     g.turnDeadline=g.deadline=Date.now()+30000;
@@ -2286,20 +2314,25 @@ function act(g,p,a) {
     [p.ids[a.i],p.ids[a.j]]=[p.ids[a.j],p.ids[a.i]];
     return;
   }
-  check(a.type==='answer'&&needs(g,p),'请等待其他玩家');
+  check(a.type==='answer'&&(council||needs(g,p)),'请等待其他玩家');
   const actions=g.prompt.actions[p.id];
   check(Number.isInteger(a.index)&&actions[a.index],'无效操作');
   const choice=actions[a.index];
+  check(g.answers[p.id]!==choice,'请等待其他玩家');
   if(choice.type==='order' && a.deck!==undefined) {
     const signature=arr=>JSON.stringify([...arr].sort((a,b)=>a-b));
     check(Array.isArray(a.deck)&&a.deck.every(Number.isInteger)&&signature(a.deck)===signature(choice.deck),'牌序无效');
     choice.deck=a.deck;
   }
   g.answers[p.id]=choice;
-  if(!g.players.some(t=>needs(g,t))) advance(g,g.answers);
+  if(g.players.some(t=>needs(g,t))) return;
+  if(council&&!g.legacyVotes) resolveVotes(g,council);
+  else advance(g,g.answers);
 }
 function expire(g,now) {
   if(g.phase==='lobby'||!g.deadline||g.deadline>now) return;
+  // The discussion clock starts only once every seat has voted.
+  if(g.prompt.council) return advance(g,g.answers);
   const serial=g.serial;
   for(const t of g.players) if(g.serial===serial&&needs(g,t)) act(g,t,{type:'answer',index:0,serial});
 }
@@ -2316,11 +2349,17 @@ function view(g,p) {
       count:g.phase==='opening'?0:t.hand.length,open:t.open,ids:t.ids.map((n,j)=>expose||t===p||t.open[j]?n:null),
       witch:over||(!t.alive&&!g.rules.silent)||t===p||(p.alive&&p.allies.includes(t.id))?t.witch:null});
   });
+  const council=councilFor(g,p);
+  if(council) base.council={
+    votes:council.voters.map(id=>({id,target:g.answers[id]?.target??null})),
+    messages:council.messages.slice()
+  };
+  const showClock=g.deadline&&(!g.prompt?.council||council);
   return {...base,history:g.history,day:g.day,turn:g.turn,serial:g.serial,info:g.prompt?.info||{},
     remaining:g.deck.length,played:g.played,winner:g.winner,reason:g.reason,loser:g.loser,
     hand:g.phase==='opening'?[]:p.hand,notes:p.notes,notesEn:p.notesEn,last:p.last,
-    seconds:g.deadline?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
-    actions:needs(g,p)?g.prompt.actions[p.id]:[]};
+    seconds:showClock?Math.max(0,Math.ceil((g.deadline-Date.now())/1000)):null,
+    actions:council||needs(g,p)?g.prompt.actions[p.id]:[]};
 }
 function plan(g,p) {
   const list=g.prompt.actions[p.id];
@@ -2513,7 +2552,7 @@ function dispatch(a,port,ips) {
     }
   }
   g.rev++;
-  g.nextBot=Date.now()+800;
+  if(a.type!=='witchChat')g.nextBot=Date.now()+800;
   return {state:view(g,p),token:p.token};
 }
 function tick(now=Date.now(),legacy=false) {
@@ -2545,8 +2584,11 @@ module.exports={rooms,dispatch,tick,qr};
     index=0;
     let result;
     try {
+      // Older journals settled split votes immediately, even in the middle of a draw.
+      if(g)g.legacyVotes=replay&&!entry.liveVotes;
       if(entry.command) {
         result=dispatch(entry.command);
+        if(entry.chat)g.rev++;
         if(entry.command.type==='create') table().fixedHost=true;
       } else if(g) {
         if(replay) g.players.forEach((p,i)=>{if(entry.seen[i]!=null)p.seen=entry.seen[i]});
@@ -2562,7 +2604,15 @@ module.exports={rooms,dispatch,tick,qr};
     } finally {
       event=null;
     }
-    if(rev!==table()?.rev) journal.push(entry);
+    if(rev!==table()?.rev) {
+      // A whisper is ephemeral. Replay its seat heartbeat and revision only.
+      if(entry.command?.type==='witchChat') {
+        const {code,token}=entry.command;
+        entry.command={type:'poll',code,token};
+        entry.chat=!entry.failed;
+      }
+      journal.push(entry);
+    }
     return result;
   }
   for(const entry of saved||[]) apply(entry,true);
@@ -2570,6 +2620,6 @@ module.exports={rooms,dispatch,tick,qr};
     resumeTable(table());
   }
   return {journal, qr, table, resumeGuests:()=>resumeTable(table()), run(command) {
-    return apply({at:Date.now(),r:[],command});
+    return apply({at:Date.now(),r:[],command,liveVotes:true});
   }};
 };

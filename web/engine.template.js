@@ -42,8 +42,11 @@ window.createSalemTable = function(saved) {
     index=0;
     let result;
     try {
+      // Older journals settled split votes immediately, even in the middle of a draw.
+      if(g)g.legacyVotes=replay&&!entry.liveVotes;
       if(entry.command) {
         result=dispatch(entry.command);
+        if(entry.chat)g.rev++;
         if(entry.command.type==='create') table().fixedHost=true;
       } else if(g) {
         if(replay) g.players.forEach((p,i)=>{if(entry.seen[i]!=null)p.seen=entry.seen[i]});
@@ -59,7 +62,15 @@ window.createSalemTable = function(saved) {
     } finally {
       event=null;
     }
-    if(rev!==table()?.rev) journal.push(entry);
+    if(rev!==table()?.rev) {
+      // A whisper is ephemeral. Replay its seat heartbeat and revision only.
+      if(entry.command?.type==='witchChat') {
+        const {code,token}=entry.command;
+        entry.command={type:'poll',code,token};
+        entry.chat=!entry.failed;
+      }
+      journal.push(entry);
+    }
     return result;
   }
   for(const entry of saved||[]) apply(entry,true);
@@ -67,6 +78,6 @@ window.createSalemTable = function(saved) {
     resumeTable(table());
   }
   return {journal, qr, table, resumeGuests:()=>resumeTable(table()), run(command) {
-    return apply({at:Date.now(),r:[],command});
+    return apply({at:Date.now(),r:[],command,liveVotes:true});
   }};
 };

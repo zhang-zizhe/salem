@@ -47,7 +47,7 @@ test('LAN room, separate clients, full game, host migration and reconnect',async
       assert.ok(snapshots.every(s=>s.winner===winner));
       break;
     }
-    const i=snapshots.findIndex(s=>s.actions.length);
+    const i=snapshots.findIndex(s=>s.actions.length&&!s.council?.votes.some(v=>v.id===s.me&&v.target));
     assert.ok(i>=0);
     const s=snapshots[i],actions=s.actions;
     let index=actions.findIndex(a=>a.type==='play'&&a.n<=2);

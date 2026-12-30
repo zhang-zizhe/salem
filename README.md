@@ -8,16 +8,16 @@ An accusation can turn a neighbor into an enemy. Read the table, put a suspect o
 
 Use one phone per person. The app follows the device language, using Chinese for Chinese locales and English elsewhere. Switch with the top button. Restore automatic selection in the footer.
 
-[Refresh an older installation](https://zizhe.io/salem/update.html?v=2.1.0) after your game ends. This keeps saved names and preferences.
+[Refresh an older installation](https://zizhe.io/salem/update.html?v=2.2.0) after your game ends. This keeps saved names and preferences.
 
 ## Pick a table
 
 | Mode | How to start |
 | --- | --- |
 | [Online](https://zizhe.io/salem/) | Choose **Create room**. Friends scan the QR code, open the invite, or use **Join room** and the same server and four-digit code. Each phone needs internet. |
-| [iPhone LAN](https://zizhe.io/salem/downloads/salem.zip?v=2.1.0) | Only the host needs a-Shell mini. Use one Wi-Fi network or the host’s Personal Hotspot. Guests use Safari. |
-| [Desktop LAN](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.1.0) | Unzip and start the included server. Join from phones on the same network. |
-| [Offline practice](https://zizhe.io/salem/downloads/salem-offline.zip?v=2.1.0) | Open the ZIP’s `salem.html` on a computer or use **Practice** online. No internet needed for the downloaded practice game. |
+| [iPhone LAN](https://zizhe.io/salem/downloads/salem.zip?v=2.2.0) | Only the host needs a-Shell mini. Use one Wi-Fi network or the host’s Personal Hotspot. Guests use Safari. |
+| [Desktop LAN](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.2.0) | Unzip and start the included server. Join from phones on the same network. |
+| [Offline practice](https://zizhe.io/salem/downloads/salem-offline.zip?v=2.2.0) | Open the ZIP’s `salem.html` on a computer or use **Practice** online. No internet needed for the downloaded practice game. |
 
 ## Reconnect
 
@@ -28,7 +28,7 @@ Use one phone per person. The app follows the device language, using Chinese for
 
 ## LAN without internet
 
-**All iPhones.** Before leaving, install [a-Shell mini](https://apps.apple.com/app/id1543537943), open it once, and extract the [iPhone ZIP](https://zizhe.io/salem/downloads/salem.zip?v=2.1.0) in Files. Move `salem.py` to **On My iPhone → a-Shell mini**. Enable Personal Hotspot or join a shared Wi-Fi. Once guests connect, run this in a-Shell mini and allow Local Network access.
+**All iPhones.** Before leaving, install [a-Shell mini](https://apps.apple.com/app/id1543537943), open it once, and extract the [iPhone ZIP](https://zizhe.io/salem/downloads/salem.zip?v=2.2.0) in Files. Move `salem.py` to **On My iPhone → a-Shell mini**. Enable Personal Hotspot or join a shared Wi-Fi. Once guests connect, run this in a-Shell mini and allow Local Network access.
 
 ```sh
 python3 ~/Documents/salem.py
@@ -36,10 +36,12 @@ python3 ~/Documents/salem.py
 
 Tap **Create room**. When hosting the hotspot too, tap **My hotspot**. Guests scan the QR. If needed, check **Settings → Wi-Fi → ⓘ → Router** on a guest phone and use **Enter IP** on the host. On a normal Wi-Fi network, enter the host’s Wi-Fi IP instead. Keep the host screen awake and in the foreground. Do not refresh it. Some hotspots isolate clients. Test before travelling. [iPhone details](IPHONE.md)
 
-**Desktop host.** Install Node.js 18+ in advance. Unzip the [desktop ZIP](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.1.0), open `start.bat` on Windows or `start.command` on macOS, or run `node server.js`. Open `http://localhost:1692/` on the host and create a room. Guests scan the code or open the printed LAN URL. Allow the local firewall prompt on a trusted private network. [LAN details](LAN.md)
+**Desktop host.** Install Node.js 18+ in advance. Unzip the [desktop ZIP](https://zizhe.io/salem/downloads/salem-lan.zip?v=2.2.0), open `start.bat` on Windows or `start.command` on macOS, or run `node server.js`. Open `http://localhost:1692/` on the host and create a room. Guests scan the code or open the printed LAN URL. Allow the local firewall prompt on a trusted private network. [LAN details](LAN.md)
 
 ## Privacy and play
 
+- At Dawn and at Night, voting Witches can see each other’s picks, chat privately and tap a different target to switch. A unanimous pick takes effect immediately. If the votes are split once everyone has voted, Witches have 30 seconds to agree. At the deadline the leading target wins. Only a tie for first is broken at random.
+- Only participating Witches see the panel. Tap **Hide** to cover it. Witch chat stays out of the town log and clears when voting ends or the web host reloads.
 - For rules, open **Rules** in the app. [Chinese rules](RULES.md)
 - The online host holds the full game state. Public MQTT servers relay encrypted messages and can see metadata such as room codes. Prefer full invites to manually entered codes and play with people you trust.
 - Keep the host tab open. LAN uses plain HTTP on the local network. Do not forward its port to the internet. Online and LAN rooms are separate.

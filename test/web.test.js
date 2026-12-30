@@ -105,6 +105,74 @@ test('Pages: four encrypted browser sessions, both join methods, refresh, close 
   assert.ok((await restored.api({type:'poll'})).expired);
 });
 
+test('Pages: private live Witch voting, guest messages, suspended host, timeout and old journals',async t=>{
+  const {browser,traffic}=network(t);
+  const host=browser();
+  const first=await host.web.api({type:'create',name:'Host'});
+  const code=first.state.code;
+  const clients=[host,...Array.from({length:3},()=>browser(host.web.invite()))];
+  const call=(i,type,params={})=>clients[i].web.api({type,code,...(i===0?{token:first.token}:{}),...params});
+  await Promise.all([1,2,3].map(i=>call(i,'join',{name:'Guest '+i})));
+  for(const key of ['basic','extra'])await call(0,'variant',{key,enabled:true});
+  let states,voters;
+  // Both Witch cards can be dealt to a single seat. Redeal that case.
+  for(let i=0;i<32;i++) {
+    if(i)await call(0,'reset');
+    await call(0,'start');
+    states=await Promise.all(clients.map((_,i)=>call(i,'poll').then(r=>r.state)));
+    voters=states.map((s,i)=>s.council?i:-1).filter(i=>i>=0);
+    if(voters.length===2)break;
+  }
+  assert.equal(voters.length,2);
+  const [a,b]=voters,serial=states[a].serial;
+  const vote=(i,index)=>call(i,'answer',{index,serial});
+  const secret='look at seat four';
+  const poll=async i=>(await call(i,'poll')).state;
+  const snapshot=()=>JSON.parse([...host.storage.values()][0]).journal;
+  await vote(a,2);
+  assert.equal((await poll(b)).council.votes[0].target,states[2].me);
+  await vote(b,3);
+  const split=snapshot();
+  assert.equal((await poll(a)).phase,'dawn');
+  assert.ok((await call(b,'witchChat',{serial,text:secret})).state);
+  assert.equal((await poll(a)).council.messages[0].text,secret);
+  const outsider=states.findIndex(s=>!s.council);
+  assert.ok((await call(outsider,'witchChat',{serial,text:'spoof'})).error);
+  const other=await poll(outsider);
+  assert.ok(!other.council&&!other.seconds);
+  assert.ok(!JSON.stringify(other).includes(secret));
+  assert.ok(!JSON.stringify(traffic).includes(secret));
+  assert.ok(!JSON.stringify(snapshot()).includes(secret));
+
+  const restored=host.create(snapshot());
+  const table=restored.table();
+  assert.equal(table.rev,other.rev);
+  assert.deepEqual(Object.values(table.answers).map(x=>x.target),[states[2].me,states[3].me]);
+  assert.ok(table.deadline);
+  assert.equal(table.prompt.council.messages.length,0);
+  await vote(a,3);
+  const settled=await poll(b);
+  assert.equal(settled.phase,'day');
+  assert.equal(settled.turn,states[3].me);
+  assert.ok(!settled.council);
+  assert.ok((await call(b,'witchChat',{serial,text:'late'})).error);
+  assert.ok(!JSON.stringify(settled.history).includes(secret));
+  await call(0,'leave');
+
+  host.advance(31000);
+  restored.run();
+  assert.equal(table.phase,'day');
+  assert.ok([states[2].me,states[3].me].includes(table.turn));
+  const again=host.create(JSON.parse(JSON.stringify(restored.journal)));
+  assert.equal(again.table().turn,table.turn);
+  // v2.1 recorded the tiebreak in the final answer instead of a timer tick.
+  for(const entry of split)delete entry.liveVotes;
+  split.at(-1).r=[0];
+  const previous=host.create(split).table();
+  assert.equal(previous.phase,'day');
+  assert.equal(previous.turn,states[2].me);
+});
+
 test('Offline HTML is self-contained, bots and reset work without an MQTT connection',async t=>{
   const html=read('downloads/salem.html');
   assert.ok(read('public/table.js').includes("link('-offline.zip'"));

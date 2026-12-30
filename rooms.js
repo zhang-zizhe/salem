@@ -103,7 +103,7 @@ function dispatch(a,port,ips) {
     }
   }
   g.rev++;
-  g.nextBot=Date.now()+800;
+  if(a.type!=='witchChat')g.nextBot=Date.now()+800;
   return {state:view(g,p),token:p.token};
 }
 function tick(now=Date.now(),legacy=false) {
